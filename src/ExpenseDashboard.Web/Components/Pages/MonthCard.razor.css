@@ -11,12 +11,13 @@
     font-weight: 600;
 }
 
+/* 「進行中」：綠色框線與文字（使用者指定）。 */
 .badge {
     margin-left: 0.25rem;
     padding: 0 0.375rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--status-active);
     border-radius: 999px;
-    color: var(--text-secondary);
+    color: var(--status-active);
     font-size: 0.75rem;
 }
 

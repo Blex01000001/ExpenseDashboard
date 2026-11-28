@@ -17,6 +17,8 @@
     /* 支出增減：花得比較多 = 紅、比較少 = 綠（皆對 --surface-1 有 5:1 以上對比）。 */
     --change-up: #e66767;
     --change-down: #0ca30c;
+    /* 「進行中」標籤（框線與文字），對 --surface-1 對比 5.2:1。 */
+    --status-active: #0ca30c;
 }
 
 body {
