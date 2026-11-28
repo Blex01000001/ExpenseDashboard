@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 一個指令驗證畫面：啟動 app（用暫存資料庫，不碰 App_Data 的真實資料）→ 匯入虛構資料 → 建一條關鍵字規則
-// → 各頁面在桌面 1280 與手機 375 截圖 → 檢查水平捲動與瀏覽器錯誤 → 關閉 app。
+// → 檢查頁籤圖示 → 各頁面在桌面 1280 與手機 375 截圖 → 檢查水平捲動與瀏覽器錯誤 → 關閉 app。
 // 有問題時結束碼為 1。需要 Playwright（雲端環境已預裝）與 python3。
 //
 // 用法：node scripts/check-ui.cjs [--out DIR] [--csv FILE] [--readme]
@@ -79,6 +79,13 @@ async function main() {
     await page.fill('.rule-form textarea', '聚餐\n威秀');
     await page.click('.rule-form .btn-primary');
     await page.waitForSelector('.rule-row');
+
+    // 頁籤圖示：每個 <link rel=icon|apple-touch-icon> 都要載得到。
+    await page.goto(baseUrl);
+    for (const href of await page.$$eval('link[rel=icon], link[rel=apple-touch-icon]', ls => ls.map(l => l.href))) {
+      const status = (await fetch(href)).status;
+      if (status !== 200) problems.push(`圖示 ${href} 回應 ${status}`);
+    }
 
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);

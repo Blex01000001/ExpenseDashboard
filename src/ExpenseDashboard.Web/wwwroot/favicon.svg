@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 記帳儀表板頁籤圖示：暗色底、支出橘長條＋藍色折線，與儀表板「每月花費」圖同色。 -->
+  <rect width="32" height="32" rx="7" fill="#1a1a19"/>
+  <rect x="6" y="18" width="5" height="8" rx="1" fill="#d95926"/>
+  <rect x="13.5" y="14" width="5" height="12" rx="1" fill="#d95926"/>
+  <rect x="21" y="16" width="5" height="10" rx="1" fill="#d95926"/>
+  <polyline points="7,13 14,10 18.5,11.5 25.5,5" fill="none" stroke="#3987e5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
