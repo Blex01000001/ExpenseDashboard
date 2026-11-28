@@ -1,0 +1,202 @@
+@page "/month/{Year:int}/{Month:int}"
+@using ExpenseDashboard.Domain.Reports
+@using ExpenseDashboard.Web.Dashboard
+@inject DashboardService Dashboard
+@inject TimeProvider Clock
+@*
+    每月儀表板（從儀表板的月卡片進入）。網址 /month/{年}/{月}?currency=TWD。版面由上而下（由實作者決定，使用者之後可調整）：
+    標題列（返回儀表板、年月、上／下個月）→ 月摘要卡（總額、較上月、較去年同月、日均、筆數、最高花費日）
+    → 每日花費圖（每日長條＋本月／上月累計線）→ 大類別分布（點開看各類別）→ 單筆最高支出前 10。
+    大類別顏色與儀表板月卡片一致（年度前 5 名固定色，其餘灰）。上／下個月只在資料範圍內可按。
+*@
+
+<PageTitle>@Year 年 @Month 月・記帳儀表板</PageTitle>
+
+<div class="page-header">
+    <a class="back-link" href="@BackHref">← 儀表板</a>
+    <h1>@Year 年 @Month 月</h1>
+    @if (IsValidMonth && IsCurrentMonth)
+    {
+        <span class="badge">進行中</span>
+    }
+    @if (IsValidMonth)
+    {
+        <span class="month-nav">
+            @if (data?.HasPrevious == true)
+            {
+                <a class="month-nav-link" href="@MonthHref(-1)" title="上個月" aria-label="上個月">‹</a>
+            }
+            else
+            {
+                <span class="month-nav-link disabled" aria-hidden="true">‹</span>
+            }
+            @if (data?.HasNext == true)
+            {
+                <a class="month-nav-link" href="@MonthHref(1)" title="下個月" aria-label="下個月">›</a>
+            }
+            else
+            {
+                <span class="month-nav-link disabled" aria-hidden="true">›</span>
+            }
+        </span>
+    }
+</div>
+
+@if (!IsValidMonth)
+{
+    <p>找不到這個月份。<a href="@BackHref">回到儀表板</a></p>
+}
+else if (data is null)
+{
+    <p>載入中…</p>
+}
+else if (data.Detail.Count == 0)
+{
+    <section class="card" aria-label="沒有支出">
+        <p class="muted">@Year 年 @Month 月沒有 @Currency 的支出紀錄。</p>
+    </section>
+}
+else
+{
+    var detail = data.Detail;
+
+    <section class="card year-card" aria-label="月花費摘要">
+        <span class="card-label">@detail.Year/@detail.Month.ToString("00") 花費</span>
+        <span class="hero-value">@FormatAmount(detail.Total)</span>
+        <dl class="stat-list">
+            <div>
+                <dt>較上月</dt>
+                <dd>
+                    <ChangeBadge Ratio="detail.ChangeRatio" />
+                    @if (detail.PreviousTotal > 0)
+                    {
+                        <span class="muted comparison-note">（上月 @FormatAmount(detail.PreviousTotal)）</span>
+                    }
+                </dd>
+            </div>
+            <div>
+                <dt>較去年同月</dt>
+                <dd>
+                    <ChangeBadge Ratio="detail.YearOverYearRatio" />
+                    @if (detail.PreviousYearTotal > 0)
+                    {
+                        <span class="muted comparison-note">（@(detail.Year - 1) 年 @detail.Month 月 @FormatAmount(detail.PreviousYearTotal)）</span>
+                    }
+                </dd>
+            </div>
+            <div>
+                <dt>日均</dt>
+                <dd>@FormatAmount(detail.DailyAverage)</dd>
+            </div>
+            <div>
+                <dt>筆數</dt>
+                <dd>@Display.Count(detail.Count)</dd>
+            </div>
+            @if (detail.PeakDay is { } peak)
+            {
+                <div>
+                    <dt>最高花費日</dt>
+                    <dd>@detail.Month/@peak.Day・@FormatAmount(peak.Amount ?? 0)</dd>
+                </div>
+            }
+        </dl>
+    </section>
+
+    <section class="card" aria-label="每日花費">
+        <h2>每日花費</h2>
+        <MonthDailyChart Detail="detail" />
+    </section>
+
+    <section class="card" aria-label="大類別分布">
+        <h2>大類別</h2>
+        @foreach (var major in detail.MajorCategories)
+        {
+            var color = ChartTheme.SliceColor(data.FeaturedMajorCategories, major.Name);
+            <details class="breakdown">
+                <summary>
+                    <span class="breakdown-caret" aria-hidden="true">›</span>
+                    <span class="breakdown-name">
+                        <span class="breakdown-swatch" style="background: @color"></span>@major.Name
+                    </span>
+                    <span class="breakdown-amount">@FormatAmount(major.Amount)</span>
+                    <span class="breakdown-share">@Display.Percent(major.Share, 1)</span>
+                    @* 長條寬度直接用百分比字串（InvariantCulture）。 *@
+                    <span class="breakdown-bar" aria-hidden="true"><span style="width: @Display.Percent(major.Share, 2); background: @color"></span></span>
+                </summary>
+                <ul class="breakdown-categories">
+                    @foreach (var category in major.Categories)
+                    {
+                        <li>
+                            <span>@category.Name</span>
+                            <span class="breakdown-amount">@FormatAmount(category.Amount)・@Display.Percent(category.Share, 1)</span>
+                        </li>
+                    }
+                </ul>
+            </details>
+        }
+    </section>
+
+    <section class="card" aria-label="最高單筆支出">
+        <h2>單筆最高支出（前 @detail.TopExpenses.Count 筆）</h2>
+        <table class="top-table">
+            <thead>
+                <tr><th>日期</th><th>類別</th><th>備註</th><th class="num">金額</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var expense in detail.TopExpenses)
+                {
+                    <tr>
+                        <td class="top-date">@Display.Date(expense.Date)</td>
+                        <td>@expense.Category</td>
+                        <td class="top-note">@expense.Note</td>
+                        <td class="num">@FormatAmount(expense.Amount)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+
+@code {
+    [Parameter] public int Year { get; set; }
+    [Parameter] public int Month { get; set; }
+    [SupplyParameterFromQuery(Name = "currency")] public string? CurrencyQuery { get; set; }
+
+    private MonthPageData? data;
+    private string loadedKey = string.Empty;
+
+    private string Currency => CurrencyQuery is { Length: > 0 } ? CurrencyQuery : DashboardService.DefaultCurrency;
+
+    private bool IsValidMonth => Year is >= 1900 and <= 2100 && Month is >= 1 and <= 12;
+
+    private bool IsCurrentMonth
+    {
+        get
+        {
+            var now = Clock.GetLocalNow();
+            return Year == now.Year && Month == now.Month;
+        }
+    }
+
+    private string BackHref => $"/?year={Year}&currency={Uri.EscapeDataString(Currency)}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{Year}-{Month}-{Currency}";
+        if (key == loadedKey || !IsValidMonth)
+        {
+            return;
+        }
+
+        loadedKey = key;
+        data = await Dashboard.LoadMonthAsync(new MonthFilter(Year, Month, Currency));
+    }
+
+    private string MonthHref(int offset)
+    {
+        var target = new DateOnly(Year, Month, 1).AddMonths(offset);
+        return $"month/{target.Year}/{target.Month}?currency={Uri.EscapeDataString(Currency)}";
+    }
+
+    private string FormatAmount(decimal amount) => Display.Amount(amount, Currency);
+}

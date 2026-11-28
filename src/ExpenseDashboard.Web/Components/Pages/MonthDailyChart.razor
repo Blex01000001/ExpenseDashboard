@@ -1,0 +1,106 @@
+@using ExpenseDashboard.Domain.Reports
+@*
+    每月儀表板的「每日花費」圖：長條＝每天花費（左軸），折線＝本月累計與上月同一天的累計（右軸，兩條共用）。
+    上月累計當「步調對照」：本月線在它之上代表比上個月花得快。上月沒有支出時不畫那條線。
+    進行中的月份，今天之後的日子是空的（本月累計線停在今天）。
+*@
+
+<ApexChart @key="ChartKey" TItem="DailyPoint" Options="CreateOptions()" Height="320">
+    <ApexPointSeries TItem="DailyPoint" Items="DailyPoints" Name="@DailySeriesName" SeriesType="SeriesType.Bar"
+                     XValue="@(p => p.Label)" YValue="@(p => p.Value)" />
+    <ApexPointSeries TItem="DailyPoint" Items="CumulativePoints" Name="@CumulativeSeriesName" SeriesType="SeriesType.Line"
+                     XValue="@(p => p.Label)" YValue="@(p => p.Value)" />
+    @if (HasPrevious)
+    {
+        <ApexPointSeries TItem="DailyPoint" Items="PreviousPoints" Name="@PreviousSeriesName" SeriesType="SeriesType.Line"
+                         XValue="@(p => p.Label)" YValue="@(p => p.Value)" />
+    }
+</ApexChart>
+
+@code {
+    public sealed record DailyPoint(string Label, decimal? Value);
+
+    private const string DailySeriesName = "每日花費";
+    private const string CumulativeSeriesName = "本月累計";
+    private const string PreviousSeriesName = "上月累計";
+
+    [Parameter, EditorRequired] public MonthDetail Detail { get; set; } = default!;
+
+    private bool HasPrevious => Detail.PreviousTotal > 0;
+
+    private string ChartKey => $"{Detail.Year}-{Detail.Month}-{HasPrevious}";
+
+    private IReadOnlyList<DailyPoint> DailyPoints => Detail.Days.Select(d => new DailyPoint($"{d.Day}", d.Amount)).ToList();
+
+    private IReadOnlyList<DailyPoint> CumulativePoints => Detail.Days.Select(d => new DailyPoint($"{d.Day}", d.Cumulative)).ToList();
+
+    private IReadOnlyList<DailyPoint> PreviousPoints =>
+        Detail.Days.Select((d, i) => new DailyPoint($"{d.Day}", Detail.PreviousCumulative[i])).ToList();
+
+    // 每張圖各自一份 options（不能共用）。
+    private ApexChartOptions<DailyPoint> CreateOptions()
+    {
+        var lineCount = HasPrevious ? 2 : 1;
+        var yaxis = new List<YAxis>
+        {
+            new()
+            {
+                SeriesName = DailySeriesName,
+                Labels = new YAxisLabels { Formatter = ChartTheme.CompactAxisFormatter },
+            },
+        };
+        // 兩條累計線共用右軸：第一條顯示刻度，另一條指向同一個系列並隱藏。
+        for (var i = 0; i < lineCount; i++)
+        {
+            yaxis.Add(new YAxis
+            {
+                SeriesName = CumulativeSeriesName,
+                Opposite = true,
+                Show = i == 0,
+                Labels = new YAxisLabels { Formatter = ChartTheme.CompactAxisFormatter },
+            });
+        }
+
+        return new ApexChartOptions<DailyPoint>
+        {
+            Chart = ChartTheme.DarkChart(),
+            Theme = ChartTheme.DarkTheme(),
+            Colors = [ChartTheme.Expense, .. ChartTheme.LineColors.Take(lineCount)],
+            DataLabels = new DataLabels { Enabled = false },
+            PlotOptions = new PlotOptions
+            {
+                Bar = new PlotOptionsBar
+                {
+                    BorderRadius = 2,
+                    BorderRadiusApplication = BorderRadiusApplication.End,
+                    ColumnWidth = "70%",
+                },
+            },
+            Stroke = new Stroke
+            {
+                Width = [0d, .. Enumerable.Repeat(2d, lineCount)],
+                DashArray = [0d, .. ChartTheme.LineDashes.Take(lineCount).Select(d => (double)d)],
+                Curve = Curve.Straight,
+            },
+            Markers = new Markers { Size = 0 },
+            Grid = new Grid { BorderColor = ChartTheme.Grid, StrokeDashArray = 0 },
+            Legend = new Legend { Show = true, Position = LegendPosition.Top, HorizontalAlign = Align.Left },
+            // 軸標題省略（圖例已說明）：左軸＝每日花費、右軸＝累計；刻度線關掉，避免一天一條擠成一排。
+            Xaxis = new XAxis { Labels = new XAxisLabels { Rotate = 0 }, TickAmount = 10, AxisTicks = new AxisTicks { Show = false } },
+            Yaxis = yaxis,
+            Tooltip = new Tooltip { Theme = Mode.Dark, Shared = true, Intersect = false, Y = new TooltipY { Formatter = ChartTheme.AmountFormatter } },
+            // 窄螢幕：日期標籤只留約 5 個。
+            Responsive =
+            [
+                new Responsive<DailyPoint>
+                {
+                    Breakpoint = 640,
+                    Options = new ApexChartOptions<DailyPoint>
+                    {
+                        Xaxis = new XAxis { Labels = new XAxisLabels { Rotate = 0 }, TickAmount = 5, AxisTicks = new AxisTicks { Show = false } },
+                    },
+                },
+            ],
+        };
+    }
+}

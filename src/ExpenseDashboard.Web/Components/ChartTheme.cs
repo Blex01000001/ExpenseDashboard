@@ -24,6 +24,19 @@ public static class ChartTheme
     /// <summary>甜甜圈「其他」。</summary>
     public const string Other = MutedInk;
 
+    /// <summary>大類別的固定顏色：依在年度前幾名（<paramref name="featured"/>）中的順序，不在其中的用「其他」灰。</summary>
+    public static string SliceColor(IReadOnlyList<string> featured, string majorCategory)
+    {
+        for (var i = 0; i < featured.Count && i < SliceColors.Count; i++)
+        {
+            if (featured[i] == majorCategory)
+            {
+                return SliceColors[i];
+            }
+        }
+        return Other;
+    }
+
     // Interactive Server 不支援 C# 委派格式化，一律用 JS 字串。
     public const string AmountFormatter = "function (value) { return value == null ? '—' : Number(value).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }";
     public const string WholeAmountFormatter = "function (value) { return Number(value).toLocaleString('zh-TW', { maximumFractionDigits: 0 }); }";

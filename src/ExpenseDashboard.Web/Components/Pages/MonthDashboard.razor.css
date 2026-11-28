@@ -1,0 +1,195 @@
+/* 每月儀表板：標題列導覽、大類別分布、單筆最高支出表。 */
+
+h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+}
+
+.back-link {
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.875rem;
+}
+
+    .back-link:hover {
+        color: var(--text-primary);
+    }
+
+.month-nav {
+    display: inline-flex;
+    gap: 0.25rem;
+}
+
+.month-nav-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface-1);
+    color: var(--text-primary);
+    text-decoration: none;
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+    a.month-nav-link:hover {
+        background: var(--surface-2);
+    }
+
+    .month-nav-link.disabled {
+        color: var(--text-muted);
+        opacity: 0.4;
+    }
+
+.breakdown {
+    border-bottom: 1px solid var(--border);
+}
+
+    .breakdown > summary {
+        display: grid;
+        grid-template-columns: auto 1fr auto auto;
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        padding: 0.5rem 0;
+        cursor: pointer;
+        list-style: none;
+    }
+
+        .breakdown > summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .breakdown > summary:hover .breakdown-name {
+            color: var(--text-primary);
+        }
+
+.breakdown-caret {
+    width: 0.75rem;
+    color: var(--text-muted);
+    transition: transform 0.1s;
+}
+
+.breakdown[open] > summary .breakdown-caret {
+    transform: rotate(90deg);
+}
+
+.breakdown-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.breakdown-swatch {
+    display: inline-block;
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-right: 0.5rem;
+    border-radius: 50%;
+}
+
+.breakdown-amount, .breakdown-share {
+    font-variant-numeric: tabular-nums;
+}
+
+.breakdown-share {
+    min-width: 3.5rem;
+    text-align: right;
+    color: var(--text-secondary);
+}
+
+.breakdown-bar {
+    grid-column: 1 / -1;
+    height: 0.375rem;
+    border-radius: 3px;
+    background: var(--surface-2);
+    overflow: hidden;
+}
+
+    .breakdown-bar > span {
+        display: block;
+        height: 100%;
+    }
+
+.breakdown-categories {
+    margin: 0 0 0.5rem 1.5rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.875rem;
+}
+
+    .breakdown-categories li {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.25rem 0;
+        color: var(--text-secondary);
+    }
+
+.top-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+    .top-table th, .top-table td {
+        padding: 0.5rem;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top;
+    }
+
+    .top-table th {
+        color: var(--text-muted);
+        font-weight: normal;
+    }
+
+    .top-table .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+.top-date {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.top-note {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+/* 窄螢幕：一筆一張小卡（第一列日期、類別、金額；第二列備註）。用子代選擇器。 */
+@media (max-width: 720px) {
+    .top-table > thead {
+        display: none;
+    }
+
+    .top-table > tbody > tr {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 0.125rem 0.75rem;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+        .top-table > tbody > tr > td {
+            padding: 0;
+            border: none;
+        }
+
+            .top-table > tbody > tr > td.num {
+                order: 1;
+            }
+
+            .top-table > tbody > tr > td.top-note {
+                order: 2;
+                grid-column: 1 / -1;
+            }
+
+            .top-table > tbody > tr > td.top-note:empty {
+                display: none;
+            }
+}

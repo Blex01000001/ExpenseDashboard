@@ -8,6 +8,7 @@
     標題列（「記帳儀表板」＋年度選單同一行；貨幣選單只在資料有多種貨幣時出現）→ 年度花費卡（含較去年同期）
     → MonthlyTrendCard（每月花費）→ MonthCard（一個月一張，新到舊）。
     年度預設最新一年；篩選改變時靠 @key 讓圖表與卡片重建。
+    網址可帶 ?year=2025&currency=TWD 指定初始篩選（每月儀表板的「返回」用），值不在資料裡就忽略。
 *@
 
 <PageTitle>記帳儀表板</PageTitle>
@@ -87,6 +88,9 @@ else if (data is not null)
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "year")] public int? InitialYear { get; set; }
+    [SupplyParameterFromQuery(Name = "currency")] public string? InitialCurrency { get; set; }
+
     private DashboardOptions? options;
     private DashboardData? data;
     private DashboardFilter? filter;
@@ -104,6 +108,14 @@ else if (data is not null)
         }
 
         filter = options.DefaultFilter();
+        if (InitialYear is { } initialYear && options.Years.Contains(initialYear))
+        {
+            filter = filter! with { Year = initialYear };
+        }
+        if (InitialCurrency is { Length: > 0 } initialCurrency && options.Currencies.Contains(initialCurrency))
+        {
+            filter = filter! with { Currency = initialCurrency };
+        }
         await LoadAsync();
     }
 

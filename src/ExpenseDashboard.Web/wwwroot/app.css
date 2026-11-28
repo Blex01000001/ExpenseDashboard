@@ -77,6 +77,61 @@ select, input, textarea, button {
     font-size: 0.875rem;
 }
 
+/* 「進行中」：綠色框線與文字（使用者指定）。 */
+.badge {
+    margin-left: 0.25rem;
+    padding: 0 0.375rem;
+    border: 1px solid var(--status-active);
+    border-radius: 999px;
+    color: var(--status-active);
+    font-size: 0.75rem;
+}
+
+/* 摘要卡（儀表板的年度卡、每月儀表板的月摘要卡共用）。 */
+.year-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.hero-value {
+    font-size: 2.5rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.stat-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 2rem;
+    margin: 0.5rem 0 0;
+}
+
+    .stat-list div {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .stat-list dt {
+        color: var(--text-muted);
+        font-size: 0.75rem;
+    }
+
+    .stat-list dd {
+        margin: 0;
+        color: var(--text-primary);
+    }
+
+    .stat-list.compact {
+        gap: 0.25rem 1.5rem;
+        font-size: 0.875rem;
+    }
+
+.comparison-note {
+    margin-left: 0.25rem;
+    font-size: 0.75rem;
+}
+
 .form-actions, .row-actions {
     display: flex;
     flex-wrap: wrap;

@@ -1,0 +1,108 @@
+using Bunit;
+using ExpenseDashboard.Domain.Reports;
+using ExpenseDashboard.Web.Components.Pages;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ExpenseDashboard.Tests.Components;
+
+public class MonthDashboardTests : ComponentTestContext
+{
+    [Fact]
+    public async Task Shows_summary_comparisons_breakdown_and_top_expenses()
+    {
+        await SeedAsync(
+            Expense(new DateOnly(2025, 10, 3), 100m),
+            Expense(new DateOnly(2026, 9, 20), 200m),
+            Expense(new DateOnly(2026, 10, 2), 300m, category: "晚餐", note: "生日聚餐"),
+            Expense(new DateOnly(2026, 10, 5), 100m, category: "午餐"),
+            Expense(new DateOnly(2026, 10, 6), 100m, category: "運動", majorCategory: null));
+
+        var cut = RenderMonth(2026, 10);
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".year-card")));
+        var summary = cut.Find(".year-card");
+        Assert.Contains("2026/10 花費", summary.TextContent);
+        Assert.Equal("500 TWD", cut.Find(".hero-value").TextContent);
+        Assert.Equal("▲ 150%", summary.QuerySelector(".change-up")!.TextContent.Trim());
+        Assert.Contains("上月 200 TWD", summary.TextContent);
+        Assert.Contains("2025 年 10 月 100 TWD", summary.TextContent);
+        Assert.Contains("10/2・300 TWD", summary.TextContent);
+        Assert.Single(cut.FindAll(".page-header .badge"));
+
+        // 大類別依金額排序，點開可看類別。
+        Assert.Equal(["Diet", "運動"], cut.FindAll(".breakdown-name").Select(e => e.TextContent.Trim()));
+        Assert.Equal(["晚餐", "午餐"], cut.FindAll(".breakdown")[0].QuerySelectorAll(".breakdown-categories li > span:first-child").Select(e => e.TextContent));
+        Assert.Equal("80.0%", cut.FindAll(".breakdown-share")[0].TextContent);
+
+        var rows = cut.FindAll(".top-table tbody tr");
+        Assert.Equal(["2026/10/02", "2026/10/06", "2026/10/05"], rows.Select(r => r.QuerySelector(".top-date")!.TextContent));
+        Assert.Equal("生日聚餐", rows[0].QuerySelector(".top-note")!.TextContent);
+    }
+
+    [Fact]
+    public async Task Navigation_links_exist_only_toward_months_with_data()
+    {
+        await SeedAsync(Expense(new DateOnly(2026, 3, 1), 10m), Expense(new DateOnly(2026, 5, 1), 10m));
+
+        var middle = RenderMonth(2026, 4);
+        middle.WaitForAssertion(() => Assert.NotNull(middle.Find("a[aria-label=上個月]")));
+        Assert.Equal("month/2026/3?currency=TWD", middle.Find("a[aria-label=上個月]").GetAttribute("href"));
+        Assert.Equal("month/2026/5?currency=TWD", middle.Find("a[aria-label=下個月]").GetAttribute("href"));
+        Assert.Contains("沒有 TWD 的支出紀錄", middle.Markup);
+
+        var first = RenderMonth(2026, 3);
+        first.WaitForAssertion(() => Assert.NotNull(first.Find("a[aria-label=下個月]")));
+        Assert.Empty(first.FindAll("a[aria-label=上個月]"));
+    }
+
+    [Fact]
+    public async Task Back_link_returns_to_the_same_year()
+    {
+        await SeedAsync(Expense(new DateOnly(2025, 3, 1), 10m));
+
+        var cut = RenderMonth(2025, 3);
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".hero-value")));
+        Assert.Equal("/?year=2025&currency=TWD", cut.Find(".back-link").GetAttribute("href"));
+    }
+
+    [Theory]
+    [InlineData(2026, 13)]
+    [InlineData(2026, 0)]
+    [InlineData(1800, 5)]
+    public void An_impossible_month_is_not_found(int year, int month)
+    {
+        var cut = RenderMonth(year, month);
+
+        Assert.Contains("找不到這個月份", cut.Markup);
+    }
+
+    [Fact]
+    public async Task Dashboard_month_cards_link_to_their_month_dashboard_and_year_can_be_preselected()
+    {
+        await SeedAsync(Expense(new DateOnly(2025, 3, 10), 100m), Expense(new DateOnly(2026, 2, 1), 300m));
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/?year=2025&currency=TWD");
+
+        var cut = Render<Home>();
+
+        cut.WaitForAssertion(() => Assert.Contains("2025 年度花費", cut.Find(".year-card").TextContent));
+        Assert.Equal("month/2025/3?currency=TWD", cut.Find(".month-card .card-link").GetAttribute("href"));
+    }
+
+    [Fact]
+    public async Task The_currency_in_the_url_selects_which_currency_is_shown()
+    {
+        await SeedAsync(Expense(new DateOnly(2026, 10, 3), 100m), Expense(new DateOnly(2026, 10, 4), 900m, currency: "JPY"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/month/2026/10?currency=JPY");
+
+        var cut = RenderMonth(2026, 10);
+
+        cut.WaitForAssertion(() => Assert.Equal("900 JPY", cut.Find(".hero-value").TextContent));
+        Assert.Contains("currency=JPY", cut.Find(".back-link").GetAttribute("href"));
+    }
+
+    private IRenderedComponent<MonthDashboard> RenderMonth(int year, int month) =>
+        Render<MonthDashboard>(p => p.Add(c => c.Year, year).Add(c => c.Month, month));
+}

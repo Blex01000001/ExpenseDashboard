@@ -45,8 +45,8 @@ public abstract class ComponentTestContext : BunitContext
 
     protected static Transaction Expense(
         DateOnly date, decimal amount, string category = "午餐", string? majorCategory = "Diet",
-        string? note = null, string? tags = null) =>
-        TestTransactions.Create(amount, date, category, majorCategory, note, tags, updatedAt: date.ToDateTime(new TimeOnly(12, 0)));
+        string? note = null, string? tags = null, string currency = "TWD") =>
+        TestTransactions.Create(amount, date, category, majorCategory, note, tags, currency, updatedAt: date.ToDateTime(new TimeOnly(12, 0)));
 
     protected override void Dispose(bool disposing)
     {

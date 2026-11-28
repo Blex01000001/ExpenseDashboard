@@ -29,6 +29,8 @@ const pages = [
   { name: 'keywords', path: '/keywords', ready: '.rule-row' },
   { name: 'tags', path: '/tags', ready: '.rule-row' },
 ];
+// 每月儀表板：路徑要用資料裡的月份（demo 資料到「今天往前 3 天」），執行時由 monthPage() 補上。
+const monthPage = (year, month) => ({ name: 'month', path: `/month/${year}/${month}?currency=TWD`, ready: '.breakdown' });
 const viewports = [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'phone', width: 375, height: 800 },
@@ -87,9 +89,19 @@ async function main() {
       if (status !== 200) problems.push(`圖示 ${href} 回應 ${status}`);
     }
 
+    // 從儀表板最新的月卡片點進去，確認「點小卡進入每月儀表板」真的可用；之後也截這一頁。
+    await page.goto(baseUrl);
+    await page.waitForSelector('.month-card .card-link');
+    await page.waitForTimeout(1500);
+    await page.click('.month-card .card-link');
+    await page.waitForSelector('.breakdown', { timeout: 15000 });
+    const [, year, month] = new URL(page.url()).pathname.match(/\/month\/(\d+)\/(\d+)/) ?? [];
+    if (!year) problems.push(`點月卡片後沒有進入每月儀表板（目前網址 ${page.url()}）`);
+    const allPages = year ? [...pages, monthPage(year, month)] : pages;
+
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
-      for (const target of pages) {
+      for (const target of allPages) {
         await page.goto(baseUrl + target.path);
         await page.waitForSelector(target.ready, { timeout: 15000 });
         await page.waitForTimeout(1500);   // 等圖表動畫
