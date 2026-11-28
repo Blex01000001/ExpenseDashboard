@@ -51,10 +51,12 @@ public enum TrendItemKind
     Category,
     /// <summary>備註關鍵字規則（<see cref="KeywordRule"/>）。</summary>
     Keyword,
+    /// <summary>CSV「標籤」欄的單一標籤（拆法見 <see cref="TagCalculator.SplitTags"/>）。</summary>
+    Tag,
 }
 
 /// <summary>
-/// 可在趨勢折線圖上選擇的項目（大類別、類別或備註關鍵字規則）。<see cref="Monthly"/> 固定 12 筆（1–12 月），
+/// 可在趨勢折線圖上選擇的項目（大類別、類別、備註關鍵字規則或標籤）。<see cref="Monthly"/> 固定 12 筆（1–12 月），
 /// 規則同 <see cref="MonthValue"/>：未來月份為 null，沒花費的月份為 0。
 /// </summary>
 public sealed record TrendItem(TrendItemKind Kind, string Name, decimal YearTotal, IReadOnlyList<decimal?> Monthly)
@@ -63,13 +65,14 @@ public sealed record TrendItem(TrendItemKind Kind, string Name, decimal YearTota
     public int? RuleId { get; init; }
 
     /// <summary>
-    /// 穩定的識別字串，用來記住使用者的選擇（例如 <c>c:運動</c>、<c>m:Diet</c>、<c>k:3</c>）。
+    /// 穩定的識別字串，用來記住使用者的選擇（例如 <c>c:運動</c>、<c>m:Diet</c>、<c>k:3</c>、<c>t:旅行</c>）。
     /// 關鍵字規則用 Id 而不是名稱，改名後選擇仍然有效。
     /// </summary>
     public string Id => Kind switch
     {
         TrendItemKind.MajorCategory => $"m:{Name}",
         TrendItemKind.Keyword => $"k:{RuleId}",
+        TrendItemKind.Tag => $"t:{Name}",
         _ => $"c:{Name}",
     };
 
@@ -77,6 +80,7 @@ public sealed record TrendItem(TrendItemKind Kind, string Name, decimal YearTota
     {
         TrendItemKind.MajorCategory => $"{Name}（大類別）",
         TrendItemKind.Keyword => $"{Name}（備註）",
+        TrendItemKind.Tag => $"{Name}（標籤）",
         _ => Name,
     };
 }
@@ -175,7 +179,8 @@ public static class DashboardCalculator
     }
 
     /// <summary>
-    /// 折線圖可選的項目，依序為：大類別、類別（皆只列該年有支出的，依年度總額由大到小）、
+    /// 折線圖可選的項目，依序為：大類別、類別、標籤（皆只列該年有支出的，依年度總額由大到小；
+    /// 標籤規則同 <see cref="TagCalculator.Summarize"/>，一筆多個標籤會算進每一個）、
     /// 備註關鍵字規則（全部列出，即使該年沒有符合的支出，依年度總額再依名稱排序）。
     /// 各附 12 個月的花費。大類別只列 CSV 中真的有填大類別的；沒有大類別的類別在「類別」組已經有一模一樣的線。
     /// </summary>
@@ -191,6 +196,10 @@ public static class DashboardCalculator
             .OrderByDescending(i => i.YearTotal)
             .ThenBy(i => i.Name, StringComparer.Ordinal);
 
+        var tagItems = TagCalculator.Summarize(inYear, year, today).Tags
+            .Where(tag => tag.Total > 0)
+            .Select(tag => new TrendItem(TrendItemKind.Tag, tag.Name, tag.Total, tag.Monthly));
+
         var keywordItems = (rules ?? [])
             .Select(rule =>
             {
@@ -205,6 +214,7 @@ public static class DashboardCalculator
 
         return ItemsBy(TrendItemKind.MajorCategory, inYear.Where(t => t.MajorCategory is not null), MajorCategoryName)
             .Concat(ItemsBy(TrendItemKind.Category, inYear, CategoryName))
+            .Concat(tagItems)
             .Concat(keywordItems)
             .ToList();
     }

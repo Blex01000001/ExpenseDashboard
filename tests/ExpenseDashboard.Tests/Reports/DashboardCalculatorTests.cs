@@ -242,6 +242,31 @@ public class DashboardCalculatorTests
     }
 
     [Fact]
+    public void Tag_trend_items_count_each_tag_and_come_after_categories()
+    {
+        var items = DashboardCalculator.TrendItems(
+            [
+                Expense(300m, new DateOnly(2025, 1, 5), tags: "旅行, 日本"),
+                Expense(100m, new DateOnly(2025, 2, 5), tags: "旅行"),
+                Expense(50m, new DateOnly(2025, 2, 6)),
+                Expense(999m, new DateOnly(2024, 2, 6), tags: "旅行"),
+                Income(5000m, new DateOnly(2025, 2, 6)),
+            ],
+            2025,
+            new DateOnly(2025, 3, 31),
+            [new KeywordRule { Id = 1, Name = "A", Keywords = ["zzz"] }]);
+
+        Assert.Equal(
+            [TrendItemKind.MajorCategory, TrendItemKind.Category, TrendItemKind.Tag, TrendItemKind.Tag, TrendItemKind.Keyword],
+            items.Select(i => i.Kind));
+        var travel = items.Single(i => i.Id == "t:旅行");
+        Assert.Equal("旅行（標籤）", travel.DisplayName);
+        Assert.Equal(400m, travel.YearTotal);
+        Assert.Equal([300m, 100m, 0m, null], travel.Monthly.Take(4));
+        Assert.Equal(300m, items.Single(i => i.Id == "t:日本").YearTotal);
+    }
+
+    [Fact]
     public void Keyword_rules_without_matches_are_still_listed_last()
     {
         var items = DashboardCalculator.TrendItems(
@@ -381,8 +406,9 @@ public class DashboardCalculatorTests
     }
 
     private static Transaction Expense(
-        decimal amount, DateOnly? date = null, string category = "午餐", string? majorCategory = "Diet", string? note = null) =>
-        TestTransactions.Create(amount, date, category, majorCategory, note);
+        decimal amount, DateOnly? date = null, string category = "午餐", string? majorCategory = "Diet", string? note = null,
+        string? tags = null) =>
+        TestTransactions.Create(amount, date, category, majorCategory, note, tags);
 
     private static Transaction Income(decimal amount, DateOnly? date = null) =>
         TestTransactions.Create(amount, date, "薪水", "Income", type: TransactionType.Income);

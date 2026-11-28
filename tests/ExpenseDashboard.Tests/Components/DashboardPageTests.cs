@@ -61,6 +61,7 @@ public class DashboardPageTests : ComponentTestContext
             Item(TrendItemKind.Category, "晚餐", 500m),
             Item(TrendItemKind.Category, "午餐", 400m),
             new TrendItem(TrendItemKind.Keyword, "AI 服務", 50m, Enumerable.Repeat<decimal?>(0m, 12).ToArray()) { RuleId = 3 },
+            Item(TrendItemKind.Tag, "旅行", 30m),
         ];
 
         var cut = Render<MonthlyTrendCard>(p => p
@@ -75,8 +76,12 @@ public class DashboardPageTests : ComponentTestContext
         Assert.Equal(["晚餐", "午餐", "AI 服務（備註）"], Chips(cut));
         Assert.Contains(cut.FindAll(".trend-picker optgroup"), g => g.GetAttribute("label") == "備註關鍵字");
 
+        cut.Find(".trend-picker select").Change("t:旅行");
+        Assert.Equal(["晚餐", "午餐", "AI 服務（備註）", "旅行（標籤）"], Chips(cut));
+        Assert.Contains(cut.FindAll(".trend-picker optgroup"), g => g.GetAttribute("label") == "標籤");
+
         cut.FindAll(".chip-remove")[0].Click();
-        Assert.Equal(["午餐", "AI 服務（備註）"], Chips(cut));
+        Assert.Equal(["午餐", "AI 服務（備註）", "旅行（標籤）"], Chips(cut));
         Assert.Contains(JSInterop.Invocations, i => i.Identifier == "localStorage.setItem");
     }
 
