@@ -25,6 +25,52 @@ public class DashboardServiceTests
     }
 
     [Fact]
+    public async Task LoadMonth_uses_previous_month_and_last_year_and_reports_neighbouring_months()
+    {
+        using var database = await SeedAsync(
+            New(new DateOnly(2024, 10, 3), 50m),
+            New(new DateOnly(2025, 9, 20), 200m),
+            New(new DateOnly(2025, 10, 5), 300m),
+            New(new DateOnly(2025, 10, 6), 100m, currency: "JPY"),
+            New(new DateOnly(2025, 11, 1), 10m));
+
+        var data = await CreateService(database).LoadMonthAsync(new MonthFilter(2025, 10, "TWD"));
+
+        Assert.Equal(300m, data.Detail.Total);
+        Assert.Equal(200m, data.Detail.PreviousTotal);
+        Assert.Equal(50m, data.Detail.PreviousYearTotal);
+        Assert.True(data.HasPrevious);
+        Assert.True(data.HasNext);
+    }
+
+    [Fact]
+    public async Task LoadMonth_has_no_neighbours_at_the_ends_of_the_data()
+    {
+        using var database = await SeedAsync(New(new DateOnly(2025, 3, 1), 10m), New(new DateOnly(2025, 5, 1), 10m));
+        var service = CreateService(database);
+
+        var first = await service.LoadMonthAsync(new MonthFilter(2025, 3, "TWD"));
+        var last = await service.LoadMonthAsync(new MonthFilter(2025, 5, "TWD"));
+
+        Assert.False(first.HasPrevious);
+        Assert.True(first.HasNext);
+        Assert.True(last.HasPrevious);
+        Assert.False(last.HasNext);
+    }
+
+    [Fact]
+    public async Task LoadMonth_without_data_is_empty()
+    {
+        using var database = new SqliteTestDatabase();
+
+        var data = await CreateService(database).LoadMonthAsync(new MonthFilter(2025, 3, "TWD"));
+
+        Assert.Equal(0m, data.Detail.Total);
+        Assert.False(data.HasPrevious);
+        Assert.False(data.HasNext);
+    }
+
+    [Fact]
     public async Task Options_are_empty_without_data()
     {
         using var database = new SqliteTestDatabase();

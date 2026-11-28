@@ -20,6 +20,17 @@ public sealed record DashboardOptions(IReadOnlyList<int> Years, IReadOnlyList<st
                     : Currencies[0]);
 }
 
+public sealed record MonthFilter(int Year, int Month, string Currency);
+
+/// <param name="FeaturedMajorCategories">與儀表板月卡片相同的年度前幾名大類別，讓同一個大類別在兩個頁面同色。</param>
+/// <param name="HasPrevious">資料中是否還有比這個月更早的月份（決定「上個月」導覽是否可按）。</param>
+/// <param name="HasNext">資料中是否還有比這個月更晚的月份。</param>
+public sealed record MonthPageData(
+    MonthDetail Detail,
+    IReadOnlyList<string> FeaturedMajorCategories,
+    bool HasPrevious,
+    bool HasNext);
+
 /// <param name="FeaturedMajorCategories">圓餅圖固定配色的大類別（年度前幾名，依序），每張月卡片共用。</param>
 public sealed record DashboardData(
     YearSummary Year,
@@ -83,5 +94,32 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
             DashboardCalculator.MonthlyTotals(transactions, filter.Year, today),
             DashboardCalculator.TrendItems(transactions, filter.Year, today, rules),
             DashboardCalculator.FeaturedMajorCategories(transactions, filter.Year));
+    }
+
+    /// <summary>每月儀表板的資料：該月、上個月、去年同月，以及用來固定大類別顏色的年度前幾名。</summary>
+    public async Task<MonthPageData> LoadMonthAsync(MonthFilter filter, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        // 與 LoadAsync 同一段範圍（前一整年到該年底）：涵蓋 1 月的上個月、去年同月與年度前幾名。
+        var from = new DateOnly(filter.Year - 1, 1, 1);
+        var to = new DateOnly(filter.Year, 12, 31);
+        var expenses = db.Transactions.Where(t => t.Type == TransactionType.Expense && t.Currency == filter.Currency);
+        var transactions = await expenses
+            .AsNoTracking()
+            .Where(t => t.Date >= from && t.Date <= to)
+            .ToListAsync(cancellationToken);
+
+        var dates = expenses.Select(t => t.Date);
+        var earliest = await dates.OrderBy(d => d).Select(d => (DateOnly?)d).FirstOrDefaultAsync(cancellationToken);
+        var latest = await dates.OrderByDescending(d => d).Select(d => (DateOnly?)d).FirstOrDefaultAsync(cancellationToken);
+
+        var first = new DateOnly(filter.Year, filter.Month, 1);
+        var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
+        return new MonthPageData(
+            DashboardCalculator.AnalyzeMonth(transactions, filter.Year, filter.Month, today),
+            DashboardCalculator.FeaturedMajorCategories(transactions, filter.Year),
+            earliest is { } e && e < first,
+            latest is { } l && l >= first.AddMonths(1));
     }
 }

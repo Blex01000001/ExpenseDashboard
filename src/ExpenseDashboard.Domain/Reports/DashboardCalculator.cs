@@ -45,6 +45,36 @@ public sealed record MonthValue(int Month, decimal? Total)
     public string Label => $"{Month} 月";
 }
 
+/// <summary>某一天的花費；<see cref="Cumulative"/> 是當月 1 日到這天的累計。尚未到來的日子兩者皆為 null。</summary>
+public sealed record DayValue(int Day, decimal? Amount, decimal? Cumulative);
+
+/// <summary>每月儀表板的大類別（含底下各類別，皆依金額由大到小）；<see cref="Share"/> 為占當月總支出比例。</summary>
+public sealed record MajorCategoryBreakdown(string Name, decimal Amount, decimal Share, IReadOnlyList<CategoryTotal> Categories);
+
+/// <summary>單筆支出（給「最高單筆支出」列表用）。</summary>
+public sealed record ExpenseRow(DateOnly Date, string Category, string? Note, decimal Amount);
+
+/// <summary>
+/// 每月儀表板的資料。<see cref="ChangeRatio"/>／<see cref="YearOverYearRatio"/> 規則同 <see cref="MonthAnalysis"/>（比較基準沒有支出時為 null）。
+/// <see cref="Days"/> 為當月每一天（1 日到月底）；<see cref="PreviousCumulative"/> 是上個月同一天的累計，
+/// 與 <see cref="Days"/> 等長，上個月沒有那一天（例如 3 月 31 日對 2 月）時為 null。
+/// </summary>
+public sealed record MonthDetail(
+    int Year,
+    int Month,
+    decimal Total,
+    int Count,
+    decimal DailyAverage,
+    decimal PreviousTotal,
+    decimal? ChangeRatio,
+    decimal PreviousYearTotal,
+    decimal? YearOverYearRatio,
+    IReadOnlyList<DayValue> Days,
+    IReadOnlyList<decimal?> PreviousCumulative,
+    DayValue? PeakDay,
+    IReadOnlyList<MajorCategoryBreakdown> MajorCategories,
+    IReadOnlyList<ExpenseRow> TopExpenses);
+
 public enum TrendItemKind
 {
     MajorCategory,
@@ -97,6 +127,9 @@ public static class DashboardCalculator
     /// <summary>每張月卡片圓餅圖固定列出的年度前幾名大類別（其餘併入「其他」）。</summary>
     public const int FeaturedMajorCategoryCount = 5;
 
+    /// <summary>每月儀表板「最高單筆支出」列出的筆數。</summary>
+    public const int TopExpenseCount = 10;
+
     /// <summary>
     /// 逐月分析 <paramref name="year"/> 年的支出，範圍是該年第一個到最後一個有支出的月份，
     /// 中間沒有支出的月份也會出現（金額為 0）。月份由舊到新。
@@ -135,6 +168,76 @@ public static class DashboardCalculator
                 BreakdownByMajorCategory(items, featured)));
         }
         return result;
+    }
+
+    /// <summary>
+    /// 單月詳細分析（每月儀表板）。<paramref name="transactions"/> 需包含上個月與去年同月的資料。
+    /// 日均規則同 <see cref="AnalyzeMonths"/>：進行中的月份只除到今天為止的天數；尚未到來的月份每日資料皆為 null。
+    /// </summary>
+    public static MonthDetail AnalyzeMonth(IEnumerable<Transaction> transactions, int year, int month, DateOnly today)
+    {
+        var expenses = Expenses(transactions).ToList();
+        var first = new DateOnly(year, month, 1);
+        var inMonth = expenses.Where(t => t.Date.Year == year && t.Date.Month == month).ToList();
+        var total = inMonth.Sum(t => t.Amount);
+        var previousTotal = MonthSum(expenses, first.AddMonths(-1));
+        var previousYearTotal = MonthSum(expenses, first.AddYears(-1));
+
+        var days = DateTime.DaysInMonth(year, month);
+        var shownDays = IsFuture(year, month, today) ? 0 : (year == today.Year && month == today.Month ? today.Day : days);
+        var dayValues = CumulativeByDay(inMonth, days, shownDays);
+
+        var previous = first.AddMonths(-1);
+        var previousDays = DateTime.DaysInMonth(previous.Year, previous.Month);
+        var previousCumulative = CumulativeByDay(
+                expenses.Where(t => t.Date.Year == previous.Year && t.Date.Month == previous.Month).ToList(), previousDays, previousDays)
+            .Select(d => d.Cumulative)
+            .Concat(Enumerable.Repeat<decimal?>(null, Math.Max(0, days - previousDays)))
+            .Take(days)
+            .ToList();
+
+        var majors = inMonth
+            .GroupBy(MajorCategoryName, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var amount = g.Sum(t => t.Amount);
+                var categories = g
+                    .GroupBy(CategoryName, StringComparer.Ordinal)
+                    .Select(c => new CategoryTotal(c.Key, c.Sum(t => t.Amount), total == 0 ? 0 : c.Sum(t => t.Amount) / total))
+                    .Where(c => c.Amount > 0)
+                    .OrderByDescending(c => c.Amount)
+                    .ThenBy(c => c.Name, StringComparer.Ordinal)
+                    .ToList();
+                return new MajorCategoryBreakdown(g.Key, amount, total == 0 ? 0 : amount / total, categories);
+            })
+            .Where(m => m.Amount > 0)
+            .OrderByDescending(m => m.Amount)
+            .ThenBy(m => m.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var top = inMonth
+            .OrderByDescending(t => t.Amount)
+            .ThenByDescending(t => t.Date)
+            .ThenBy(t => t.Category, StringComparer.Ordinal)
+            .Take(TopExpenseCount)
+            .Select(t => new ExpenseRow(t.Date, CategoryName(t), t.Note, t.Amount))
+            .ToList();
+
+        return new MonthDetail(
+            year,
+            month,
+            total,
+            inMonth.Count,
+            total / DaysCounted(first, today),
+            previousTotal,
+            Ratio(total, previousTotal),
+            previousYearTotal,
+            Ratio(total, previousYearTotal),
+            dayValues,
+            previousCumulative,
+            dayValues.Where(d => d.Amount > 0).MaxBy(d => d.Amount),
+            majors,
+            top);
     }
 
     /// <summary>由 <see cref="AnalyzeMonths"/> 的結果彙總出年度摘要。</summary>
@@ -237,6 +340,33 @@ public static class DashboardCalculator
 
     private static decimal MonthTotal(Dictionary<DateOnly, List<Transaction>> byMonth, DateOnly month) =>
         byMonth.GetValueOrDefault(month)?.Sum(t => t.Amount) ?? 0;
+
+    private static decimal MonthSum(IEnumerable<Transaction> expenses, DateOnly month) =>
+        expenses.Where(t => t.Date.Year == month.Year && t.Date.Month == month.Month).Sum(t => t.Amount);
+
+    /// <summary>該月每一天的花費與累計；超過 <paramref name="shownDays"/> 的日子為 null。</summary>
+    private static List<DayValue> CumulativeByDay(IReadOnlyCollection<Transaction> inMonth, int days, int shownDays)
+    {
+        var daily = new decimal[days];
+        foreach (var t in inMonth)
+        {
+            daily[t.Date.Day - 1] += t.Amount;
+        }
+
+        var result = new List<DayValue>(days);
+        decimal running = 0;
+        for (var day = 1; day <= days; day++)
+        {
+            if (day > shownDays)
+            {
+                result.Add(new DayValue(day, null, null));
+                continue;
+            }
+            running += daily[day - 1];
+            result.Add(new DayValue(day, daily[day - 1], running));
+        }
+        return result;
+    }
 
     private static decimal? Ratio(decimal current, decimal baseline) =>
         baseline == 0 ? null : (current - baseline) / baseline;

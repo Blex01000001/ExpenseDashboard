@@ -217,6 +217,128 @@ public class DashboardCalculatorTests
     }
 
     [Fact]
+    public void AnalyzeMonth_summarizes_totals_comparisons_and_peak_day()
+    {
+        var detail = DashboardCalculator.AnalyzeMonth(
+            [
+                Expense(300m, new DateOnly(2025, 3, 5)),
+                Expense(100m, new DateOnly(2025, 3, 5)),
+                Expense(200m, new DateOnly(2025, 3, 20)),
+                Expense(400m, new DateOnly(2025, 2, 10)),
+                Expense(100m, new DateOnly(2024, 3, 1)),
+                Expense(999m, new DateOnly(2025, 4, 1)),
+                Income(5000m, new DateOnly(2025, 3, 6)),
+            ],
+            2025,
+            3,
+            new DateOnly(2025, 4, 30));
+
+        Assert.Equal(600m, detail.Total);
+        Assert.Equal(3, detail.Count);
+        Assert.Equal(600m / 31, detail.DailyAverage);
+        Assert.Equal(400m, detail.PreviousTotal);
+        Assert.Equal(0.5m, detail.ChangeRatio);
+        Assert.Equal(100m, detail.PreviousYearTotal);
+        Assert.Equal(5m, detail.YearOverYearRatio);
+        Assert.Equal(31, detail.Days.Count);
+        Assert.Equal(5, detail.PeakDay!.Day);
+        Assert.Equal(400m, detail.PeakDay.Amount);
+    }
+
+    [Fact]
+    public void AnalyzeMonth_builds_cumulative_days_and_aligns_previous_month()
+    {
+        // 3 月 31 天、2 月只有 28 天：上月累計在 29–31 日為 null。
+        var detail = DashboardCalculator.AnalyzeMonth(
+            [
+                Expense(100m, new DateOnly(2025, 3, 1)),
+                Expense(50m, new DateOnly(2025, 3, 3)),
+                Expense(10m, new DateOnly(2025, 2, 2)),
+                Expense(20m, new DateOnly(2025, 2, 28)),
+            ],
+            2025,
+            3,
+            new DateOnly(2025, 4, 30));
+
+        Assert.Equal([100m, 0m, 50m], detail.Days.Take(3).Select(d => d.Amount));
+        Assert.Equal([100m, 100m, 150m], detail.Days.Take(3).Select(d => d.Cumulative));
+        Assert.Equal(150m, detail.Days[^1].Cumulative);
+        Assert.Equal(31, detail.PreviousCumulative.Count);
+        Assert.Equal([0m, 10m], detail.PreviousCumulative.Take(2));
+        Assert.Equal(30m, detail.PreviousCumulative[27]);
+        Assert.All(detail.PreviousCumulative.Skip(28), v => Assert.Null(v));
+    }
+
+    [Fact]
+    public void AnalyzeMonth_in_progress_stops_at_today_and_averages_over_elapsed_days()
+    {
+        var detail = DashboardCalculator.AnalyzeMonth(
+            [Expense(300m, new DateOnly(2025, 3, 2)), Expense(100m, new DateOnly(2025, 2, 10))],
+            2025,
+            3,
+            new DateOnly(2025, 3, 10));
+
+        Assert.Equal(30m, detail.DailyAverage);
+        Assert.Equal(300m, detail.Days[9].Cumulative);
+        Assert.Null(detail.Days[10].Amount);
+        Assert.Null(detail.Days[10].Cumulative);
+        // 上月累計是完整的，當作「本月目標」對照。
+        Assert.Equal(100m, detail.PreviousCumulative[27]);
+    }
+
+    [Fact]
+    public void AnalyzeMonth_groups_major_categories_with_their_categories_and_shares()
+    {
+        var detail = DashboardCalculator.AnalyzeMonth(
+            [
+                Expense(300m, new DateOnly(2025, 3, 5), category: "晚餐", majorCategory: "Diet"),
+                Expense(100m, new DateOnly(2025, 3, 6), category: "午餐", majorCategory: "Diet"),
+                Expense(100m, new DateOnly(2025, 3, 7), category: "晚餐", majorCategory: "Diet"),
+                Expense(100m, new DateOnly(2025, 3, 8), category: "運動", majorCategory: null),
+            ],
+            2025,
+            3,
+            new DateOnly(2025, 4, 30));
+
+        Assert.Equal(["Diet", "運動"], detail.MajorCategories.Select(m => m.Name));
+        var diet = detail.MajorCategories[0];
+        Assert.Equal(500m, diet.Amount);
+        Assert.Equal(5m / 6, diet.Share);
+        Assert.Equal(["晚餐", "午餐"], diet.Categories.Select(c => c.Name));
+        Assert.Equal(400m, diet.Categories[0].Amount);
+        Assert.Equal(2m / 3, diet.Categories[0].Share);
+    }
+
+    [Fact]
+    public void AnalyzeMonth_lists_the_largest_expenses_first_and_caps_the_list()
+    {
+        var expenses = Enumerable.Range(1, 12)
+            .Select(i => Expense(i * 10m, new DateOnly(2025, 3, i), note: $"n{i}"))
+            .ToList();
+
+        var detail = DashboardCalculator.AnalyzeMonth(expenses, 2025, 3, new DateOnly(2025, 4, 30));
+
+        Assert.Equal(DashboardCalculator.TopExpenseCount, detail.TopExpenses.Count);
+        Assert.Equal(120m, detail.TopExpenses[0].Amount);
+        Assert.Equal("n12", detail.TopExpenses[0].Note);
+        Assert.Equal(30m, detail.TopExpenses[^1].Amount);
+    }
+
+    [Fact]
+    public void AnalyzeMonth_of_an_empty_or_future_month_has_no_data()
+    {
+        var empty = DashboardCalculator.AnalyzeMonth([], 2025, 3, new DateOnly(2025, 4, 30));
+        Assert.Equal(0m, empty.Total);
+        Assert.Null(empty.PeakDay);
+        Assert.Null(empty.ChangeRatio);
+        Assert.Empty(empty.MajorCategories);
+        Assert.Empty(empty.TopExpenses);
+
+        var future = DashboardCalculator.AnalyzeMonth([], 2025, 6, new DateOnly(2025, 4, 30));
+        Assert.All(future.Days, d => Assert.Null(d.Amount));
+    }
+
+    [Fact]
     public void Keyword_trend_items_match_notes_case_insensitively_and_overlap_categories()
     {
         var rule = new KeywordRule { Id = 7, Name = "Steam 遊戲", Keywords = ["steam", "BA"] };
