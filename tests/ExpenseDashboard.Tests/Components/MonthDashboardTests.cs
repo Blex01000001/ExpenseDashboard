@@ -35,9 +35,51 @@ public class MonthDashboardTests : ComponentTestContext
         Assert.Equal(["晚餐", "午餐"], cut.FindAll(".breakdown")[0].QuerySelectorAll(".breakdown-categories li > span:first-child").Select(e => e.TextContent));
         Assert.Equal("80.0%", cut.FindAll(".breakdown-share")[0].TextContent);
 
-        var rows = cut.FindAll(".top-table tbody tr");
-        Assert.Equal(["2026/10/02", "2026/10/06", "2026/10/05"], rows.Select(r => r.QuerySelector(".top-date")!.TextContent));
-        Assert.Equal("生日聚餐", rows[0].QuerySelector(".top-note")!.TextContent);
+        var rows = cut.FindAll(".top-expenses tbody tr");
+        Assert.Equal(["2026/10/02", "2026/10/06", "2026/10/05"], rows.Select(r => r.QuerySelector(".expense-date")!.TextContent));
+        Assert.Equal("生日聚餐", rows[0].QuerySelector(".expense-note")!.TextContent);
+    }
+
+    [Fact]
+    public async Task Lists_all_expenses_with_sorting_and_category_filter()
+    {
+        await SeedAsync(
+            Expense(new DateOnly(2026, 10, 2), 300m, category: "晚餐"),
+            Expense(new DateOnly(2026, 10, 5), 100m, category: "午餐"),
+            Expense(new DateOnly(2026, 10, 6), 50m, category: "運動", majorCategory: null),
+            Expense(new DateOnly(2026, 10, 9), 20m, category: "晚餐"),
+            Expense(new DateOnly(2026, 9, 9), 999m));
+
+        var cut = RenderMonth(2026, 10);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".all-expenses")));
+
+        string[] Dates() => cut.FindAll(".all-expenses tbody tr .expense-date").Select(e => e.TextContent).ToArray();
+
+        // 預設日期新到舊，只有當月。
+        Assert.Equal(["2026/10/09", "2026/10/06", "2026/10/05", "2026/10/02"], Dates());
+        Assert.Equal("4 筆・470 TWD", cut.Find(".list-total").TextContent);
+
+        cut.Find("select[aria-label=排序]").Change(nameof(ExpenseSort.AmountAscending));
+        Assert.Equal(["2026/10/09", "2026/10/06", "2026/10/05", "2026/10/02"], Dates());
+        cut.Find("select[aria-label=排序]").Change(nameof(ExpenseSort.DateAscending));
+        Assert.Equal(["2026/10/02", "2026/10/05", "2026/10/06", "2026/10/09"], Dates());
+
+        // 篩選選單：多類別的大類別有群組（全部＋各類別），單一類別的大類別只有一個選項。
+        var filter = cut.Find("select[aria-label=類別篩選]");
+        Assert.Equal(["全部類別", "全部Diet", "晚餐", "午餐", "運動"], filter.QuerySelectorAll("option").Select(o => o.TextContent));
+        Assert.Equal("Diet", filter.QuerySelector("optgroup")!.GetAttribute("label"));
+
+        string ValueOf(string label) => cut.Find("select[aria-label=類別篩選]").QuerySelectorAll("option").First(o => o.TextContent == label).GetAttribute("value")!;
+
+        cut.Find("select[aria-label=類別篩選]").Change(ValueOf("晚餐"));
+        Assert.Equal(["2026/10/02", "2026/10/09"], Dates());
+        Assert.Equal("2 筆・320 TWD", cut.Find(".list-total").TextContent);
+
+        cut.Find("select[aria-label=類別篩選]").Change(ValueOf("全部Diet"));
+        Assert.Equal(3, Dates().Length);
+
+        // 篩選不影響單筆最高支出。
+        Assert.Equal(4, cut.FindAll(".top-expenses tbody tr").Count);
     }
 
     [Fact]
