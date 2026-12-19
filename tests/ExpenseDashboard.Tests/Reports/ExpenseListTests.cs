@@ -1,0 +1,66 @@
+using ExpenseDashboard.Domain.Reports;
+
+namespace ExpenseDashboard.Tests.Reports;
+
+public class ExpenseListTests
+{
+    private static readonly ExpenseRow[] Rows =
+    [
+        Row(5, 100m, "Diet", "午餐", "b"),
+        Row(3, 300m, "Diet", "晚餐"),
+        Row(5, 200m, "交通", "交通"),
+        Row(1, 100m, "Diet", "晚餐", "a"),
+        Row(5, 100m, "Diet", "午餐", "a"),
+    ];
+
+    [Fact]
+    public void Date_descending_puts_the_largest_amount_first_within_a_day()
+    {
+        var result = ExpenseList.Apply(Rows, ExpenseSort.DateDescending, ExpenseFilter.All);
+
+        Assert.Equal([5, 5, 5, 3, 1], result.Select(r => r.Date.Day));
+        Assert.Equal([200m, 100m, 100m], result.Take(3).Select(r => r.Amount));
+        // 同日同額：依類別、備註，順序固定。
+        Assert.Equal(["a", "b"], result.Skip(1).Take(2).Select(r => r.Note));
+    }
+
+    [Fact]
+    public void Date_ascending_starts_from_the_first_day()
+    {
+        var result = ExpenseList.Apply(Rows, ExpenseSort.DateAscending, ExpenseFilter.All);
+
+        Assert.Equal([1, 3, 5, 5, 5], result.Select(r => r.Date.Day));
+        Assert.Equal(200m, result[2].Amount);
+    }
+
+    [Fact]
+    public void Amount_sorts_break_ties_by_newest_date()
+    {
+        var descending = ExpenseList.Apply(Rows, ExpenseSort.AmountDescending, ExpenseFilter.All);
+        Assert.Equal([300m, 200m, 100m, 100m, 100m], descending.Select(r => r.Amount));
+        Assert.Equal([5, 5, 1], descending.Skip(2).Select(r => r.Date.Day));
+
+        var ascending = ExpenseList.Apply(Rows, ExpenseSort.AmountAscending, ExpenseFilter.All);
+        Assert.Equal([100m, 100m, 100m, 200m, 300m], ascending.Select(r => r.Amount));
+        Assert.Equal([5, 5, 1], ascending.Take(3).Select(r => r.Date.Day));
+    }
+
+    [Fact]
+    public void Filters_by_major_category_or_by_a_category_within_it()
+    {
+        var rows = Rows.Append(Row(2, 50m, "娛樂", "晚餐")).ToList();
+
+        var diet = ExpenseList.Apply(rows, ExpenseSort.DateDescending, new ExpenseFilter("Diet", null));
+        Assert.Equal(4, diet.Count);
+        Assert.All(diet, r => Assert.Equal("Diet", r.MajorCategory));
+
+        // 同名類別在不同大類別底下不會混在一起。
+        var dinner = ExpenseList.Apply(rows, ExpenseSort.DateDescending, new ExpenseFilter("Diet", "晚餐"));
+        Assert.Equal([300m, 100m], dinner.Select(r => r.Amount));
+
+        Assert.Empty(ExpenseList.Apply(rows, ExpenseSort.DateDescending, new ExpenseFilter("不存在", null)));
+    }
+
+    private static ExpenseRow Row(int day, decimal amount, string major, string category, string? note = null) =>
+        new(new DateOnly(2025, 3, day), major, category, note, amount);
+}
