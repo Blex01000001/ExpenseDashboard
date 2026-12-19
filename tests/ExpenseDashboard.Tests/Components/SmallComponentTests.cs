@@ -3,6 +3,8 @@ using ExpenseDashboard.Domain.Reports;
 using ExpenseDashboard.Web.Components.Layout;
 using ExpenseDashboard.Web.Components.Pages;
 using ExpenseDashboard.Web.Dashboard;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ExpenseDashboard.Tests.Components;
 
@@ -40,6 +42,23 @@ public class SmallComponentTests : ComponentTestContext
         Assert.Equal("▲ 10%", cut.Find(".change-up").TextContent.Trim());
         Assert.Equal("▼ 20%", cut.Find(".change-down").TextContent.Trim());
         Assert.Contains("823 TWD", cut.Find(".month-stats").TextContent);
+    }
+
+    [Fact]
+    public void MonthCard_chart_sits_above_the_card_link_and_clicking_it_opens_the_month()
+    {
+        // 甜甜圈要在連結覆蓋層之上（滑鼠提示才出得來），點它仍然進入每月儀表板。
+        var month = new MonthAnalysis(2026, 10, 12345m, 30, 823m, 0.1m, -0.2m,
+            [new CategoryTotal("Diet", 12345m, 1m)]);
+
+        var cut = Render<MonthCard>(p => p
+            .Add(c => c.Month, month)
+            .Add(c => c.Currency, "TWD")
+            .Add(c => c.FeaturedMajorCategories, ["Diet"]));
+
+        Assert.Equal("month/2026/10?currency=TWD", cut.Find(".card-link").GetAttribute("href"));
+        cut.Find(".month-chart").Click();
+        Assert.EndsWith("/month/2026/10?currency=TWD", Services.GetRequiredService<NavigationManager>().Uri);
     }
 
     [Fact]

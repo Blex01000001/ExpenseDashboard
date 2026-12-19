@@ -25,6 +25,12 @@
         outline: 2px solid var(--link);
     }
 
+/* 甜甜圈疊在連結覆蓋層之上，扇形才收得到滑鼠、顯示提示；點擊由 @onclick 導覽。 */
+.month-chart {
+    position: relative;
+    z-index: 1;
+}
+
 .month-card-header {
     display: flex;
     flex-direction: column;

@@ -99,6 +99,29 @@ async function main() {
     if (!year) problems.push(`點月卡片後沒有進入每月儀表板（目前網址 ${page.url()}）`);
     const allPages = year ? [...pages, monthPage(year, month)] : pages;
 
+    // 月卡片的甜甜圈：滑鼠移到扇形要出現金額提示（不能被卡片連結的覆蓋層擋住），點扇形也要進入每月儀表板。
+    await page.goto(baseUrl);
+    await page.waitForSelector('.month-card .apexcharts-pie-area');
+    await page.waitForTimeout(1500);
+    // 扇形的中心點落在甜甜圈的洞上，改指向環的最上緣（第一個扇形從 12 點方向開始）。
+    const ring = await page.locator('.month-card .apexcharts-pie').first().boundingBox();
+    const onSlice = { x: ring.x + ring.width / 2 + 4, y: ring.y + 10 };
+    await page.mouse.move(onSlice.x, onSlice.y);
+    try {
+      await page.waitForSelector('.month-card .apexcharts-tooltip.apexcharts-active', { timeout: 3000 });
+      const tip = path.join(outDir, 'donut-tooltip-desktop.png');
+      await page.locator('.month-card').first().screenshot({ path: tip });
+      console.log(`✓ ${path.relative(root, tip)}`);
+    } catch {
+      problems.push('滑鼠移到月卡片甜甜圈的扇形沒有出現提示');
+    }
+    await page.mouse.click(onSlice.x, onSlice.y);
+    try {
+      await page.waitForSelector('.breakdown', { timeout: 15000 });
+    } catch {
+      problems.push(`點月卡片的甜甜圈後沒有進入每月儀表板（目前網址 ${page.url()}）`);
+    }
+
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       for (const target of allPages) {
