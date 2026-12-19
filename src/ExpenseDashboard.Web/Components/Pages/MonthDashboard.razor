@@ -6,7 +6,8 @@
 @*
     每月儀表板（從儀表板的月卡片進入）。網址 /month/{年}/{月}?currency=TWD。版面由上而下（由實作者決定，使用者之後可調整）：
     標題列（返回儀表板、年月、上／下個月）→ 月摘要卡（總額、較上月、較去年同月、日均、筆數、最高花費日）
-    → 每日花費圖（每日長條＋本月／上月累計線）→ 大類別分布（點開看各類別）→ 單筆最高支出前 10。
+    → 每日花費圖（每日長條＋本月／上月累計線）→ 大類別分布（點開看各類別）→ 單筆最高支出前 10
+    → 全部支出（可依日期／金額排序、依大類別或類別篩選，顯示篩選後的筆數與小計）。
     大類別顏色與儀表板月卡片一致（年度前 5 名固定色，其餘灰）。上／下個月只在資料範圍內可按。
 *@
 
@@ -138,22 +139,43 @@ else
 
     <section class="card" aria-label="最高單筆支出">
         <h2>單筆最高支出（前 @detail.TopExpenses.Count 筆）</h2>
-        <table class="top-table">
-            <thead>
-                <tr><th>日期</th><th>類別</th><th>備註</th><th class="num">金額</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var expense in detail.TopExpenses)
+        @ExpenseTable(detail.TopExpenses, "top-expenses")
+    </section>
+
+    var shown = ExpenseList.Apply(detail.Expenses, sort, FilterAt(filterIndex));
+    <section class="card" aria-label="全部支出">
+        <div class="list-header">
+            <h2>全部支出</h2>
+            <span class="list-total muted">@Display.Count(shown.Count) 筆・@FormatAmount(shown.Sum(e => e.Amount))</span>
+        </div>
+        <div class="list-controls">
+            <select value="@filterIndex" @onchange="OnFilterChanged" aria-label="類別篩選">
+                <option value="0">全部類別</option>
+                @foreach (var group in filterGroups)
                 {
-                    <tr>
-                        <td class="top-date">@Display.Date(expense.Date)</td>
-                        <td>@expense.Category</td>
-                        <td class="top-note">@expense.Note</td>
-                        <td class="num">@FormatAmount(expense.Amount)</td>
-                    </tr>
+                    if (group.Options.Count == 1)
+                    {
+                        <option value="@group.Options[0].Index">@group.Options[0].Label</option>
+                    }
+                    else
+                    {
+                        <optgroup label="@group.Name">
+                            @foreach (var option in group.Options)
+                            {
+                                <option value="@option.Index">@option.Label</option>
+                            }
+                        </optgroup>
+                    }
                 }
-            </tbody>
-        </table>
+            </select>
+            <select value="@sort" @onchange="OnSortChanged" aria-label="排序">
+                <option value="@ExpenseSort.DateDescending">日期（新→舊）</option>
+                <option value="@ExpenseSort.DateAscending">日期（舊→新）</option>
+                <option value="@ExpenseSort.AmountDescending">金額（高→低）</option>
+                <option value="@ExpenseSort.AmountAscending">金額（低→高）</option>
+            </select>
+        </div>
+        @ExpenseTable(shown, "all-expenses")
     </section>
 }
 
@@ -164,6 +186,15 @@ else
 
     private MonthPageData? data;
     private string loadedKey = string.Empty;
+
+    // 「全部支出」的排序與篩選；換月份時重設。篩選選單的值是 filters 的索引（0 = 全部），避免類別名稱含分隔字元。
+    private ExpenseSort sort = ExpenseSort.DateDescending;
+    private int filterIndex;
+    private List<ExpenseFilter> filters = [ExpenseFilter.All];
+    private List<FilterGroup> filterGroups = [];
+
+    private sealed record FilterOption(int Index, string Label);
+    private sealed record FilterGroup(string Name, IReadOnlyList<FilterOption> Options);
 
     private string Currency => CurrencyQuery is { Length: > 0 } ? CurrencyQuery : DashboardService.DefaultCurrency;
 
@@ -189,8 +220,62 @@ else
         }
 
         loadedKey = key;
+        sort = ExpenseSort.DateDescending;
+        filterIndex = 0;
         data = await Dashboard.LoadMonthAsync(new MonthFilter(Year, Month, Currency));
+        BuildFilters(data.Detail);
     }
+
+    /// <summary>
+    /// 篩選選單：每個大類別一組；大類別底下只有一個類別時只列一個選項（篩整個大類別），
+    /// 否則先列「全部大類別」再列各類別。順序同大類別分布（金額大到小）。
+    /// </summary>
+    private void BuildFilters(MonthDetail detail)
+    {
+        filters = [ExpenseFilter.All];
+        var groups = new List<FilterGroup>();
+        foreach (var major in detail.MajorCategories)
+        {
+            var options = new List<FilterOption>();
+            filters.Add(new ExpenseFilter(major.Name, null));
+            options.Add(new FilterOption(filters.Count - 1, major.Categories.Count > 1 ? $"全部{major.Name}" : major.Name));
+            if (major.Categories.Count > 1)
+            {
+                foreach (var category in major.Categories)
+                {
+                    filters.Add(new ExpenseFilter(major.Name, category.Name));
+                    options.Add(new FilterOption(filters.Count - 1, category.Name));
+                }
+            }
+            groups.Add(new FilterGroup(major.Name, options));
+        }
+        filterGroups = groups;
+    }
+
+    private ExpenseFilter FilterAt(int index) => index >= 0 && index < filters.Count ? filters[index] : ExpenseFilter.All;
+
+    private void OnFilterChanged(ChangeEventArgs e) =>
+        filterIndex = int.TryParse(e.Value?.ToString(), out var index) ? index : 0;
+
+    private void OnSortChanged(ChangeEventArgs e) =>
+        sort = Enum.TryParse<ExpenseSort>(e.Value?.ToString(), out var value) ? value : ExpenseSort.DateDescending;
+
+    private RenderFragment ExpenseTable(IReadOnlyList<ExpenseRow> rows, string cssClass) => @<table class="expense-table @cssClass">
+        <thead>
+            <tr><th>日期</th><th>類別</th><th>備註</th><th class="num">金額</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var expense in rows)
+            {
+                <tr>
+                    <td class="expense-date">@Display.Date(expense.Date)</td>
+                    <td>@expense.Category</td>
+                    <td class="expense-note">@expense.Note</td>
+                    <td class="num">@FormatAmount(expense.Amount)</td>
+                </tr>
+            }
+        </tbody>
+    </table>;
 
     private string MonthHref(int offset)
     {

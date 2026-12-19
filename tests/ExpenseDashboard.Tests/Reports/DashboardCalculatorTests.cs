@@ -325,6 +325,25 @@ public class DashboardCalculatorTests
     }
 
     [Fact]
+    public void AnalyzeMonth_lists_every_expense_of_the_month_newest_first()
+    {
+        var expenses = Enumerable.Range(1, 12)
+            .Select(i => Expense(i * 10m, new DateOnly(2025, 3, i), note: $"n{i}"))
+            .Append(Expense(5m, new DateOnly(2025, 3, 12), category: "運動", majorCategory: null))
+            .Append(Expense(999m, new DateOnly(2025, 2, 28)))
+            .ToList();
+
+        var detail = DashboardCalculator.AnalyzeMonth(expenses, 2025, 3, new DateOnly(2025, 4, 30));
+
+        Assert.Equal(13, detail.Expenses.Count);
+        Assert.Equal(detail.Total, detail.Expenses.Sum(e => e.Amount));
+        Assert.Equal([120m, 5m, 110m], detail.Expenses.Take(3).Select(e => e.Amount));
+        // 沒有大類別的類別直接當大類別。
+        Assert.Equal("運動", detail.Expenses[1].MajorCategory);
+        Assert.Equal("Diet", detail.Expenses[0].MajorCategory);
+    }
+
+    [Fact]
     public void AnalyzeMonth_of_an_empty_or_future_month_has_no_data()
     {
         var empty = DashboardCalculator.AnalyzeMonth([], 2025, 3, new DateOnly(2025, 4, 30));
@@ -333,6 +352,7 @@ public class DashboardCalculatorTests
         Assert.Null(empty.ChangeRatio);
         Assert.Empty(empty.MajorCategories);
         Assert.Empty(empty.TopExpenses);
+        Assert.Empty(empty.Expenses);
 
         var future = DashboardCalculator.AnalyzeMonth([], 2025, 6, new DateOnly(2025, 4, 30));
         Assert.All(future.Days, d => Assert.Null(d.Amount));

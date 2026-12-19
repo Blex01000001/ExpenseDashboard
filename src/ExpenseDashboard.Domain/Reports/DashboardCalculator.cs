@@ -51,11 +51,12 @@ public sealed record DayValue(int Day, decimal? Amount, decimal? Cumulative);
 /// <summary>每月儀表板的大類別（含底下各類別，皆依金額由大到小）；<see cref="Share"/> 為占當月總支出比例。</summary>
 public sealed record MajorCategoryBreakdown(string Name, decimal Amount, decimal Share, IReadOnlyList<CategoryTotal> Categories);
 
-/// <summary>單筆支出（給「最高單筆支出」列表用）。</summary>
-public sealed record ExpenseRow(DateOnly Date, string Category, string? Note, decimal Amount);
+/// <summary>單筆支出（「最高單筆支出」與「全部支出」列表用）。<see cref="MajorCategory"/> 規則同大類別分布（沒有大類別時等於類別）。</summary>
+public sealed record ExpenseRow(DateOnly Date, string MajorCategory, string Category, string? Note, decimal Amount);
 
 /// <summary>
-/// 每月儀表板的資料。<see cref="ChangeRatio"/>／<see cref="YearOverYearRatio"/> 規則同 <see cref="MonthAnalysis"/>（比較基準沒有支出時為 null）。
+/// 每月儀表板的資料。<see cref="Expenses"/> 是當月全部支出（日期新到舊，同一天金額大到小），排序與篩選見 <see cref="ExpenseList"/>。
+///<see cref="ChangeRatio"/>／<see cref="YearOverYearRatio"/> 規則同 <see cref="MonthAnalysis"/>（比較基準沒有支出時為 null）。
 /// <see cref="Days"/> 為當月每一天（1 日到月底）；<see cref="PreviousCumulative"/> 是上個月同一天的累計，
 /// 與 <see cref="Days"/> 等長，上個月沒有那一天（例如 3 月 31 日對 2 月）時為 null。
 /// </summary>
@@ -73,7 +74,8 @@ public sealed record MonthDetail(
     IReadOnlyList<decimal?> PreviousCumulative,
     DayValue? PeakDay,
     IReadOnlyList<MajorCategoryBreakdown> MajorCategories,
-    IReadOnlyList<ExpenseRow> TopExpenses);
+    IReadOnlyList<ExpenseRow> TopExpenses,
+    IReadOnlyList<ExpenseRow> Expenses);
 
 public enum TrendItemKind
 {
@@ -220,8 +222,10 @@ public static class DashboardCalculator
             .ThenByDescending(t => t.Date)
             .ThenBy(t => t.Category, StringComparer.Ordinal)
             .Take(TopExpenseCount)
-            .Select(t => new ExpenseRow(t.Date, CategoryName(t), t.Note, t.Amount))
+            .Select(ToExpenseRow)
             .ToList();
+
+        var all = ExpenseList.Apply(inMonth.Select(ToExpenseRow), ExpenseSort.DateDescending, ExpenseFilter.All);
 
         return new MonthDetail(
             year,
@@ -237,7 +241,8 @@ public static class DashboardCalculator
             previousCumulative,
             dayValues.Where(d => d.Amount > 0).MaxBy(d => d.Amount),
             majors,
-            top);
+            top,
+            all);
     }
 
     /// <summary>由 <see cref="AnalyzeMonths"/> 的結果彙總出年度摘要。</summary>
@@ -334,6 +339,8 @@ public static class DashboardCalculator
         transactions.Where(t => t.Type == TransactionType.Expense);
 
     /// <summary>沒有大類別的類別（例如「運動」）直接用類別名稱當大類別，不全部擠進同一個「未分類」。</summary>
+    private static ExpenseRow ToExpenseRow(Transaction t) => new(t.Date, MajorCategoryName(t), CategoryName(t), t.Note, t.Amount);
+
     private static string MajorCategoryName(Transaction t) => t.MajorCategory ?? CategoryName(t);
 
     private static string CategoryName(Transaction t) => string.IsNullOrEmpty(t.Category) ? UncategorizedName : t.Category;

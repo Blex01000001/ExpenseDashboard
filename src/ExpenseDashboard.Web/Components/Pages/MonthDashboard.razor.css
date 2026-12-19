@@ -1,4 +1,4 @@
-/* 每月儀表板：標題列導覽、大類別分布、單筆最高支出表。 */
+/* 每月儀表板：標題列導覽、大類別分布、支出表（最高單筆與全部支出共用）。 */
 
 h2 {
     margin: 0 0 0.5rem;
@@ -127,47 +127,72 @@ h2 {
         color: var(--text-secondary);
     }
 
-.top-table {
+.list-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+}
+
+.list-total {
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.list-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+    .list-controls > select {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+.expense-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.875rem;
 }
 
-    .top-table th, .top-table td {
+    .expense-table th, .expense-table td {
         padding: 0.5rem;
         border-bottom: 1px solid var(--border);
         text-align: left;
         vertical-align: top;
     }
 
-    .top-table th {
+    .expense-table th {
         color: var(--text-muted);
         font-weight: normal;
     }
 
-    .top-table .num {
+    .expense-table .num {
         text-align: right;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
 
-.top-date {
+.expense-date {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
-.top-note {
+.expense-note {
     color: var(--text-secondary);
     overflow-wrap: anywhere;
 }
 
 /* 窄螢幕：一筆一張小卡（第一列日期、類別、金額；第二列備註）。用子代選擇器。 */
 @media (max-width: 720px) {
-    .top-table > thead {
+    .expense-table > thead {
         display: none;
     }
 
-    .top-table > tbody > tr {
+    .expense-table > tbody > tr {
         display: grid;
         grid-template-columns: auto 1fr auto;
         gap: 0.125rem 0.75rem;
@@ -175,21 +200,21 @@ h2 {
         border-bottom: 1px solid var(--border);
     }
 
-        .top-table > tbody > tr > td {
+        .expense-table > tbody > tr > td {
             padding: 0;
             border: none;
         }
 
-            .top-table > tbody > tr > td.num {
+            .expense-table > tbody > tr > td.num {
                 order: 1;
             }
 
-            .top-table > tbody > tr > td.top-note {
+            .expense-table > tbody > tr > td.expense-note {
                 order: 2;
                 grid-column: 1 / -1;
             }
 
-            .top-table > tbody > tr > td.top-note:empty {
+            .expense-table > tbody > tr > td.expense-note:empty {
                 display: none;
             }
 }
