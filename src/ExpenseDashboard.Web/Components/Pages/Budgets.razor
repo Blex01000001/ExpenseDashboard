@@ -1,0 +1,118 @@
+@page "/budgets"
+@using System.Globalization
+@using ExpenseDashboard.Domain.Reports
+@using ExpenseDashboard.Web.Budgets
+@using ExpenseDashboard.Web.Dashboard
+@inject BudgetService BudgetSettings
+@inject DashboardService Dashboard
+@*
+    每月預算設定頁：全部支出與各大類別各一個上限，離開欄位就儲存，清空＝取消。貨幣選單只在資料有多種貨幣時出現。
+    規則（使用者選定）：每個月同一個金額，不結轉。進度顯示在月卡片與每月儀表板（BudgetBar）。
+*@
+
+<PageTitle>每月預算</PageTitle>
+
+<div class="page-header">
+    <h1>每月預算</h1>
+    @if (options is { Currencies.Count: > 1 })
+    {
+        <select value="@currency" @onchange="OnCurrencyChanged" aria-label="貨幣">
+            @foreach (var c in options.Currencies)
+            {
+                <option value="@c">@c</option>
+            }
+        </select>
+    }
+</div>
+
+<p class="muted">
+    設定每個月的花費上限，月卡片與每月儀表板會顯示用了多少。可以只設全部支出，也可以分別設定大類別；清空就取消。
+    每個月（包含過去的月份）都用同一個金額，超支或剩下的不會算到下個月。
+</p>
+
+@if (options is null || rows is null)
+{
+    <p>載入中…</p>
+}
+else if (options.Years.Count == 0)
+{
+    <p>尚無資料，請先<a href="import">匯入「天天記帳」CSV</a>。</p>
+}
+else
+{
+    <section class="card" aria-label="預算設定">
+        <table class="rule-table">
+            <thead>
+                <tr><th>項目</th><th>每月上限（@currency）</th><th class="num">上個月花費</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    var name = BudgetBar.DisplayName(row.MajorCategory);
+                    <tr class="budget-row" @key="@($"{currency}|{row.MajorCategory}")">
+                        <td class="@(row.MajorCategory == Budget.Total ? "budget-total" : null)">@name</td>
+                        <td>
+                            <input @key="inputVersion" inputmode="decimal" autocomplete="off" placeholder="不限"
+                                   value="@(row.Limit is { } limit ? Display.Exact(limit) : null)"
+                                   aria-label="「@name」每月上限" @onchange="e => SetAsync(row, e.Value?.ToString())" />
+                        </td>
+                        <td class="num" data-label="上個月花費">@Display.Whole(row.LastMonth)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+    <p class="save-status @(isError ? "save-error" : null)" role="status">@status</p>
+}
+
+@code {
+    private DashboardOptions? options;
+    private IReadOnlyList<BudgetRow>? rows;
+    private string currency = DashboardService.DefaultCurrency;
+    private string? status;
+    private bool isError;
+    private int inputVersion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        options = await Dashboard.GetOptionsAsync();
+        currency = options.DefaultFilter()?.Currency ?? currency;
+        rows = await BudgetSettings.ListAsync(currency);
+    }
+
+    private async Task OnCurrencyChanged(ChangeEventArgs e)
+    {
+        currency = e.Value?.ToString() ?? currency;
+        status = null;
+        rows = await BudgetSettings.ListAsync(currency);
+    }
+
+    private async Task SetAsync(BudgetRow row, string? entered)
+    {
+        var name = BudgetBar.DisplayName(row.MajorCategory);
+        var text = entered?.Trim() ?? string.Empty;
+        decimal? amount = null;
+        if (text.Length > 0)
+        {
+            if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
+                || parsed is <= 0 or > BudgetService.MaxAmount)
+            {
+                // 保留輸入的內容讓使用者修改，資料庫維持原本的設定。
+                isError = true;
+                status = $"「{name}」沒有儲存：請輸入大於 0、不超過 {Display.Whole(BudgetService.MaxAmount)} 的數字，或清空取消。";
+                return;
+            }
+            amount = parsed;
+        }
+
+        await BudgetSettings.SetAsync(currency, row.MajorCategory, amount);
+        rows = await BudgetSettings.ListAsync(currency);
+        isError = false;
+        status = amount is null ? $"已儲存：「{name}」不限。" : $"已儲存：「{name}」每月 {Display.Exact(amount.Value)} {currency}。";
+        if (amount is { } saved && Display.Exact(saved) != entered)
+        {
+            // 顯示成有千分位的格式；格式相同時不重建輸入框，以免游標跑掉。
+            inputVersion++;
+        }
+    }
+}

@@ -42,6 +42,15 @@
     font-weight: 600;
 }
 
+.month-budget {
+    margin: 0.5rem 0;
+}
+
+    .month-budget p {
+        margin: 0.25rem 0 0;
+        font-size: 0.75rem;
+    }
+
 .month-stats {
     display: grid;
     grid-template-columns: repeat(3, auto);

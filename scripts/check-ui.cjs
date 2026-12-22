@@ -28,6 +28,7 @@ const pages = [
   { name: 'import', path: '/import', ready: 'input[type=file]' },
   { name: 'keywords', path: '/keywords', ready: '.rule-row' },
   { name: 'categories', path: '/categories', ready: '.category-row' },
+  { name: 'budgets', path: '/budgets', ready: '.budget-row' },
   { name: 'tags', path: '/tags', ready: '.rule-row' },
 ];
 // 每月儀表板：路徑要用資料裡的月份（demo 資料到「今天往前 3 天」），執行時由 monthPage() 補上。
@@ -97,6 +98,32 @@ async function main() {
       if (saved !== value) problems.push(`類別歸組存成「${saved}」，應為「${value}」`);
     }
 
+    // 每月預算：設定全部支出與最大的大類別，之後的儀表板截圖會顯示進度。
+    await page.goto(`${baseUrl}/budgets`);
+    await page.waitForTimeout(1500);
+    for (const [i, value] of [[0, '40000'], [1, '12000']]) {
+      const input = page.locator('.budget-row input').nth(i);
+      await input.fill(value);
+      await input.press('Tab');
+      await page.locator('.save-status', { hasText: Number(value).toLocaleString('en-US') }).waitFor({ timeout: 5000 });
+    }
+
+    // 手機上清單很長：改最上面的項目時，錯誤訊息也要在畫面內。
+    await page.setViewportSize({ width: viewports[1].width, height: 700 });
+    await page.locator('.budget-row input').first().fill('-1');
+    await page.locator('.budget-row input').first().press('Tab');
+    try {
+      await page.locator('.save-error').waitFor({ timeout: 5000 });
+      const box = await page.locator('.save-error').boundingBox();
+      if (box.y + box.height > 700) problems.push('手機寬度下每月預算的錯誤訊息不在畫面內');
+      const shot = path.join(outDir, 'budgets-error-phone.png');
+      await page.screenshot({ path: shot });
+      console.log(`✓ ${path.relative(root, shot)}`);
+    } catch {
+      problems.push('每月預算輸入負數沒有出現錯誤訊息');
+    }
+    await page.setViewportSize(viewports[0]);
+
     // 頁籤圖示：每個 <link rel=icon|apple-touch-icon> 都要載得到。
     await page.goto(baseUrl);
     for (const href of await page.$$eval('link[rel=icon], link[rel=apple-touch-icon]', ls => ls.map(l => l.href))) {
@@ -119,7 +146,10 @@ async function main() {
     await page.waitForSelector('.month-card .apexcharts-pie-area');
     await page.waitForTimeout(1500);
     // 扇形的中心點落在甜甜圈的洞上，改指向環的最上緣（第一個扇形從 12 點方向開始）。
-    const ring = await page.locator('.month-card .apexcharts-pie').first().boundingBox();
+    // 先捲到畫面內：mouse.move 用的是可視範圍座標，不會自動捲動。
+    const donut = page.locator('.month-card .apexcharts-pie').first();
+    await donut.scrollIntoViewIfNeeded();
+    const ring = await donut.boundingBox();
     const onSlice = { x: ring.x + ring.width / 2 + 4, y: ring.y + 10 };
     await page.mouse.move(onSlice.x, onSlice.y);
     try {

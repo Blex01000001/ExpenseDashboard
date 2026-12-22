@@ -14,6 +14,7 @@
 | `src/ExpenseDashboard.Domain/Reports/TagCalculator.cs` | 標籤拆分與彙總 | 標籤規則 |
 | `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`、全形半形、排除關鍵字） | 比對規則 |
 | `src/ExpenseDashboard.Domain/Rules/CategoryMapping.cs`、`src/ExpenseDashboard.Web/Categories/CategoryMappingService.cs` | 「類別 → 大類別」對應：套用（`Apply`）、讀取與設定 | 歸組規則 |
+| `src/ExpenseDashboard.Domain/Reports/Budget.cs`、`src/ExpenseDashboard.Web/Budgets/BudgetService.cs` | 每月預算：實體與進度計算（`BudgetCalculator`）、讀取與設定 | 預算規則 |
 | `src/ExpenseDashboard.Web/Import/TransactionImporter.cs` | upsert、改動明細、同步刪除（`FindMissingAsync`／`GroupMissing`／`DeleteAsync`） | 匯入規則 |
 | `src/ExpenseDashboard.Web/Dashboard/DashboardService.cs` | 撈資料（含前一整年）→ `DashboardCalculator`；`LoadMonthAsync` 給每月儀表板 | 新增儀表板資料 |
 | `src/ExpenseDashboard.Web/Rules/KeywordRuleService.cs`、`Tags/TagService.cs` | 關鍵字規則 CRUD／符合紀錄；標籤彙總 | — |
@@ -21,11 +22,11 @@
 | `src/ExpenseDashboard.Web/Program.cs` | DI 註冊、啟動時 `Database.Migrate()` | 新服務要在這註冊 |
 | `Components/Pages/Home.razor` | 儀表板版面（`?year=&currency=` 可指定初始篩選） | 版面調整 |
 | `Components/Pages/MonthDashboard.razor`、`MonthDailyChart.razor`(+`.js`) | 每月儀表板 `/month/{年}/{月}?currency=`（月卡片整張可點進入）：摘要、每日花費圖、大類別分布、單筆最高支出、全部支出（排序＋搜尋＋日期／類別篩選；點圖上某一天或類別會直接篩過去） | 版面由實作者決定，使用者可再調整 |
-| `Components/Pages/MonthlyTrendCard.razor`、`MonthCard.razor`、`ChangeBadge.razor`；`Components/ChartTheme.cs` | 每月花費圖、月卡片、▲▼ 增減；圖表色票與格式化 | 圖表 |
-| `Components/Pages/Import.razor`、`KeywordRules.razor`、`Categories.razor`、`Tags.razor`；`YearCurrencyFilter.razor` | 匯入頁、`/keywords`、`/categories`、`/tags`；標題列年度／貨幣選單（儀表板與標籤頁共用） | — |
+| `Components/Pages/MonthlyTrendCard.razor`、`MonthCard.razor`、`ChangeBadge.razor`、`BudgetBar.razor`；`Components/ChartTheme.cs` | 每月花費圖、月卡片、▲▼ 增減、預算進度條；圖表色票與格式化 | 圖表 |
+| `Components/Pages/Import.razor`、`KeywordRules.razor`、`Categories.razor`、`Budgets.razor`、`Tags.razor`；`YearCurrencyFilter.razor` | 匯入頁、`/keywords`、`/categories`、`/budgets`、`/tags`；標題列年度／貨幣選單（儀表板與標籤頁共用） | — |
 | `Components/Layout/MainLayout.razor`(+`.css`) | 左上懸浮導覽、錯誤提示列、`main` 讓位 | 新頁面要加導覽按鈕 |
 | `src/ExpenseDashboard.Web/wwwroot/app.css`；`Components/**/X.razor.css` | 全站：token（`:root`）、基本元素、卡片、按鈕、三頁共用的規則／明細表格；元件專屬樣式放各自的 scoped CSS | 樣式子元件要用 `::deep` |
-| `tests/ExpenseDashboard.Tests/` | `Import/`、`Reports/`、`Rules/`、`Categories/`、`Tags/`、`Dashboard/`：單元＋SQLite；`Components/`：bUnit | 每個改動都要補 |
+| `tests/ExpenseDashboard.Tests/` | `Import/`、`Reports/`、`Rules/`、`Categories/`、`Budgets/`、`Tags/`、`Dashboard/`：單元＋SQLite；`Components/`：bUnit | 每個改動都要補 |
 | `tests/.../Data/SqliteTestDatabase.cs`、`FixedTimeProvider.cs`、`TestTransactions.cs`、`Components/ComponentTestContext.cs` | 測試用 DB、固定「今天」、測試交易（只指定在意的欄位）、bUnit 共用環境 | 新欄位加預設值 |
 | `tests/.../TestData/sample-export*.csv` | 新舊兩版匯出格式範例（虛構） | 新格式加一份 |
 | `src/ExpenseDashboard.Web/wwwroot/favicon.svg`（+`favicon.png`、`apple-touch-icon.png`） | 頁籤圖示，在 `Components/App.razor` 引用 | 改 SVG 後用 Playwright 重新轉出 32／180 px PNG |
@@ -83,6 +84,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 - **同步刪除**：預設關閉；只看匯出檔日期範圍內；先預覽、確認才刪、只刪預覽中勾選的 Id；依「帳戶＋成員」分組，匯出檔裡完全沒出現的組合預設不勾（可能是匯出時有篩選）；檔案有解析錯誤就不檢查（未知 UUID 會被誤判為已刪除）。
 - **英數關鍵字只比對整個字**（`BA` 不中「linebank」），`*` 放寬一側：使用者遇過誤抓。
 - **「較去年同期」兩年都從開始記帳日起算**（所有資料最早一筆，不分貨幣；早於去年 1/1 就從 1/1）：使用者指定，避免去年年中才開始記帳時比例偏高。
+- **每月預算：每個月同一個金額、不結轉**，過去的月份也用同一個金額；大類別名稱以套用歸組後的為準。
 
 ## 設計規範
 
@@ -102,7 +104,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 
 | 項目 | 位置 | 失敗時 |
 |---|---|---|
-| 交易、關鍵字規則、類別歸組 | `src/ExpenseDashboard.Web/App_Data/expenses.db`（`ConnectionStrings:Expenses`），`.gitignore` 排除 | 啟動自動 migrate |
+| 交易、關鍵字規則、類別歸組、每月預算 | `src/ExpenseDashboard.Web/App_Data/expenses.db`（`ConnectionStrings:Expenses`），`.gitignore` 排除 | 啟動自動 migrate |
 | 折線項目選擇 | 瀏覽器 `localStorage` `expense-dashboard.trend-items` | 讀寫失敗 → 預設項目 |
 
 - **不要把真實匯出檔 commit 進 repo**；測試資料一律虛構。

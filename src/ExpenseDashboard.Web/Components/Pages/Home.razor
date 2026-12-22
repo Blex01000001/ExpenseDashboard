@@ -81,7 +81,8 @@ else if (data is not null)
             @foreach (var month in data.Months.Reverse())
             {
                 <MonthCard @key="@($"{FilterKey}-{month.Label}")" Month="month" Currency="@currency"
-                           FeaturedMajorCategories="data.FeaturedMajorCategories" InProgress="IsCurrentMonth(month)" />
+                           FeaturedMajorCategories="data.FeaturedMajorCategories" InProgress="IsCurrentMonth(month)"
+                           Budgets="data.Budgets[month.Month]" />
             }
         </section>
     }

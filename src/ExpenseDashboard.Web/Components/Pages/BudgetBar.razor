@@ -1,0 +1,22 @@
+@using ExpenseDashboard.Domain.Reports
+@* 一項預算的使用進度：名稱、已用／上限、剩餘或超支、進度條。超支時進度條變紅，且一定有「超支」文字（不只靠顏色）。 *@
+
+<div class="budget">
+    <span class="budget-name">@(Label ?? DisplayName(Progress.MajorCategory))</span>
+    <span class="budget-amount">@Display.Whole(Progress.Spent) / @Display.Amount(Progress.Limit, Currency)</span>
+    <span class="budget-track" aria-hidden="true">
+        <span class="@(Progress.IsOver ? "over" : null)" style="width: @Display.Percent(Math.Min(Progress.Ratio, 1), 2)"></span>
+    </span>
+    <span class="budget-note">
+        已用 @Display.Percent(Progress.Ratio)・@(Progress.IsOver ? "超支" : "剩") @Display.Whole(Math.Abs(Progress.Remaining))
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public BudgetProgress Progress { get; set; } = default!;
+    [Parameter, EditorRequired] public string Currency { get; set; } = string.Empty;
+    /// <summary>取代預設的項目名稱。</summary>
+    [Parameter] public string? Label { get; set; }
+
+    public static string DisplayName(string majorCategory) => majorCategory == Budget.Total ? "全部支出" : majorCategory;
+}

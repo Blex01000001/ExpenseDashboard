@@ -1,3 +1,4 @@
+using ExpenseDashboard.Domain.Reports;
 using ExpenseDashboard.Domain.Rules;
 using ExpenseDashboard.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,8 @@ public class ExpenseDbContext(DbContextOptions<ExpenseDbContext> options) : DbCo
     public DbSet<KeywordRule> KeywordRules => Set<KeywordRule>();
 
     public DbSet<CategoryMapping> CategoryMappings => Set<CategoryMapping>();
+
+    public DbSet<Budget> Budgets => Set<Budget>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +42,13 @@ public class ExpenseDbContext(DbContextOptions<ExpenseDbContext> options) : DbCo
             entity.HasIndex(m => m.Category).IsUnique();
             entity.Property(m => m.Category).HasMaxLength(CategoryMapping.MaxNameLength);
             entity.Property(m => m.MajorCategory).HasMaxLength(CategoryMapping.MaxNameLength);
+        });
+
+        modelBuilder.Entity<Budget>(entity =>
+        {
+            entity.HasIndex(b => new { b.Currency, b.MajorCategory }).IsUnique();
+            entity.Property(b => b.Currency).HasMaxLength(3);
+            entity.Property(b => b.MajorCategory).HasMaxLength(CategoryMapping.MaxNameLength);
         });
     }
 }

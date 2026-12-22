@@ -7,7 +7,7 @@
 @*
     每月儀表板（從儀表板的月卡片進入）。網址 /month/{年}/{月}?currency=TWD。版面由上而下（由實作者決定，使用者之後可調整）：
     標題列（返回儀表板、年月、上／下個月）→ 月摘要卡（總額、較上月、較去年同月、日均、筆數、最高花費日）
-    → 每日花費圖（每日長條＋本月／上月累計線）→ 大類別分布（點開看各類別）→ 單筆最高支出前 10
+    → 預算進度（有設定才顯示）→ 每日花費圖（每日長條＋本月／上月累計線）→ 大類別分布（點開看各類別）→ 單筆最高支出前 10
     → 全部支出（可依日期／金額排序、搜尋備註、依日期與大類別或類別篩選，顯示篩選後的筆數與小計）。
     點每日花費圖的某一天、最高花費日或大類別裡的類別，會把「全部支出」換成只篩那一項並捲過去，讓小計等於剛才點的數字；
     「全部支出」自己的選單與搜尋框則是同時生效。
@@ -108,6 +108,17 @@ else
             }
         </dl>
     </section>
+
+    @if (data.Budgets.Count > 0)
+    {
+        <section class="card month-budgets" aria-label="預算">
+            <h2>預算</h2>
+            @foreach (var budget in data.Budgets)
+            {
+                <BudgetBar Progress="budget" Currency="@Currency" />
+            }
+        </section>
+    }
 
     <section class="card daily-chart" aria-label="每日花費">
         <h2>每日花費</h2>

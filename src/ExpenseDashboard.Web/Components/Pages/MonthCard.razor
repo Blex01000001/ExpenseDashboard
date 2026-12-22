@@ -1,6 +1,6 @@
 @using ExpenseDashboard.Domain.Reports
 @*
-    單月卡片：總額、較上月、較去年同月、日均、大類別甜甜圈圖。整張卡片可點（日期上的連結以 ::after 撐滿卡片），進入該月的每月儀表板。
+    單月卡片：總額、較上月、較去年同月、日均、預算進度（有設定才顯示）、大類別甜甜圈圖。整張卡片可點（日期上的連結以 ::after 撐滿卡片），進入該月的每月儀表板。
     甜甜圈疊在連結覆蓋層之上，滑鼠才碰得到扇形、顯示金額提示；點甜甜圈則由 @onclick 導覽到同一頁（圖例不切換數列、扇形不放大，避免點擊同時做兩件事）。
     甜甜圈顏色依 FeaturedMajorCategories（年度前 5 名）的順序固定，讓同一個大類別在每張卡片都是同一個顏色。
 *@
@@ -32,6 +32,21 @@
         </div>
     </dl>
 
+    @if (Budgets.Count > 0)
+    {
+        var overspent = Budgets.Where(b => b is { IsTotal: false, IsOver: true }).Select(b => b.MajorCategory).ToList();
+        <div class="month-budget">
+            @if (Budgets.FirstOrDefault(b => b.IsTotal) is { } total)
+            {
+                <BudgetBar Progress="total" Currency="@Currency" Label="預算" />
+            }
+            @if (Budgets.Any(b => !b.IsTotal))
+            {
+                <p class="muted">大類別預算：@(overspent.Count > 0 ? $"{string.Join("、", overspent)} 超支" : "都沒有超支")</p>
+            }
+        </div>
+    }
+
     @if (Month.MajorCategories.Count > 0)
     {
         <div class="month-chart" @onclick="OpenMonth">
@@ -52,6 +67,8 @@
     [Parameter, EditorRequired] public string Currency { get; set; } = string.Empty;
     /// <summary>年度前幾名的大類別（依序），決定每個大類別在所有月卡片上的固定顏色。</summary>
     [Parameter, EditorRequired] public IReadOnlyList<string> FeaturedMajorCategories { get; set; } = [];
+    /// <summary>這個月各項預算的進度；空的就不顯示預算。</summary>
+    [Parameter] public IReadOnlyList<BudgetProgress> Budgets { get; set; } = [];
     [Parameter] public bool InProgress { get; set; }
 
     [Inject] private NavigationManager Navigation { get; set; } = default!;
