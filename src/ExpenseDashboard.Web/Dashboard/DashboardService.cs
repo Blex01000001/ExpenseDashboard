@@ -90,12 +90,18 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
 
         var rules = await db.KeywordRules.AsNoTracking().ToListAsync(cancellationToken);
 
+        // 開始記帳日不分貨幣與收支：某個貨幣年中才第一次用到，不代表那時才開始記帳。
+        var firstRecorded = await db.Transactions
+            .OrderBy(t => t.Date)
+            .Select(t => (DateOnly?)t.Date)
+            .FirstOrDefaultAsync(cancellationToken);
+
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
         var months = DashboardCalculator.AnalyzeMonths(transactions, filter.Year, today);
 
         return new DashboardData(
             DashboardCalculator.SummarizeYear(filter.Year, months),
-            DashboardCalculator.CompareWithPreviousYear(transactions, filter.Year, today),
+            DashboardCalculator.CompareWithPreviousYear(transactions, filter.Year, today, firstRecorded),
             months,
             DashboardCalculator.MonthlyTotals(transactions, filter.Year, today),
             DashboardCalculator.TrendItems(transactions, filter.Year, today, rules),

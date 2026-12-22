@@ -1,5 +1,9 @@
 using ExpenseDashboard.Domain.Transactions;
+using ExpenseDashboard.Web.Data;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ExpenseDashboard.Tests.Data;
 
@@ -12,6 +16,22 @@ public class ExpenseDbContextTests
         using var db = database.CreateDbContext();
 
         Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public async Task Keyword_rules_saved_before_excluded_keywords_existed_still_load()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new ExpenseDbContext(new DbContextOptionsBuilder<ExpenseDbContext>().UseSqlite(connection).Options);
+        await db.GetService<IMigrator>().MigrateAsync("AddKeywordRules");
+        await db.Database.ExecuteSqlAsync($"INSERT INTO KeywordRules (Name, Keywords) VALUES ('遊戲', '[\"Steam\"]')");
+
+        await db.Database.MigrateAsync();
+
+        var rule = await db.KeywordRules.SingleAsync();
+        Assert.Equal(["Steam"], rule.Keywords);
+        Assert.Empty(rule.ExcludedKeywords);
     }
 
     [Fact]

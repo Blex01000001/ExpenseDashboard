@@ -23,6 +23,30 @@
     background: var(--surface-2);
 }
 
+.chip-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+}
+
+.chip-hidden .chip-toggle {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.chip-hidden .chip-line {
+    opacity: 0.35;
+}
+
+.chip-line {
+    flex: none;
+    width: 1.75rem;
+    height: 0.5rem;
+}
+
 .chip-swatch {
     width: 0.625rem;
     height: 0.625rem;

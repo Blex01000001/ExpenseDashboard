@@ -12,7 +12,7 @@
 | `src/ExpenseDashboard.Domain/Reports/DashboardCalculator.cs` | 儀表板所有彙總（月卡、年度、較去年同期、折線項目、`AnalyzeMonth` 每月儀表板） | 新統計數字 |
 | `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 每月儀表板「全部支出」的排序（`ExpenseSort`）與類別／日期／關鍵字篩選（`ExpenseFilter`） | 新排序／篩選方式 |
 | `src/ExpenseDashboard.Domain/Reports/TagCalculator.cs` | 標籤拆分與彙總 | 標籤規則 |
-| `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`） | 比對規則 |
+| `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`、全形半形、排除關鍵字） | 比對規則 |
 | `src/ExpenseDashboard.Domain/Rules/CategoryMapping.cs`、`src/ExpenseDashboard.Web/Categories/CategoryMappingService.cs` | 「類別 → 大類別」對應：套用（`Apply`）、讀取與設定 | 歸組規則 |
 | `src/ExpenseDashboard.Web/Import/TransactionImporter.cs` | upsert、改動明細、同步刪除（`FindMissingAsync`／`GroupMissing`／`DeleteAsync`） | 匯入規則 |
 | `src/ExpenseDashboard.Web/Dashboard/DashboardService.cs` | 撈資料（含前一整年）→ `DashboardCalculator`；`LoadMonthAsync` 給每月儀表板 | 新增儀表板資料 |
@@ -82,6 +82,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 - **匯入覆寫規則**：「上次更新」較新、或相同但內容不同 → 覆寫；較舊 → 不動（防舊檔蓋新資料）。使用者已實測 App 改紀錄（含改類別）會更新該時間。
 - **同步刪除**：預設關閉；只看匯出檔日期範圍內；先預覽、確認才刪、只刪預覽中勾選的 Id；依「帳戶＋成員」分組，匯出檔裡完全沒出現的組合預設不勾（可能是匯出時有篩選）；檔案有解析錯誤就不檢查（未知 UUID 會被誤判為已刪除）。
 - **英數關鍵字只比對整個字**（`BA` 不中「linebank」），`*` 放寬一側：使用者遇過誤抓。
+- **「較去年同期」兩年都從開始記帳日起算**（所有資料最早一筆，不分貨幣；早於去年 1/1 就從 1/1）：使用者指定，避免去年年中才開始記帳時比例偏高。
 
 ## 設計規範
 

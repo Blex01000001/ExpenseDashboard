@@ -234,6 +234,30 @@ async function main() {
         console.log(`✓ ${path.relative(root, file)}`);
       }
     }
+    // 每月花費圖加滿 5 條折線：點項目標籤要能隱藏一條線；兩種尺寸各截一張圖卡（折線選擇存在瀏覽器，所以放最後）。
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto(baseUrl);
+      await page.waitForSelector('.chart-card .apexcharts-svg');
+      await page.waitForTimeout(1500);
+      const picker = page.locator('.trend-picker select');
+      while (await picker.isEnabled()) {
+        const count = await page.locator('.chip').count();
+        await picker.selectOption(await picker.locator('option').nth(1).getAttribute('value'));
+        await page.locator('.chip').nth(count).waitFor();
+        await page.waitForTimeout(200);
+      }
+      await page.waitForTimeout(1500);
+      const lines = page.locator('.chart-card .apexcharts-line-series .apexcharts-series');
+      const before = await lines.count();
+      const file = path.join(outDir, `trend-${viewport.name}.png`);
+      await page.locator('.chart-card').screenshot({ path: file });
+      console.log(`✓ ${path.relative(root, file)}`);
+      await page.locator('.chip-toggle').first().click();
+      await page.waitForTimeout(1500);
+      const after = await lines.count();
+      if (before !== 5 || after !== 4) problems.push(`每月花費圖 @${viewport.width}px：隱藏一條線前後是 ${before}、${after} 條，應為 5、4`);
+    }
   } finally {
     await browser.close();
     try { process.kill(-server.pid, 'SIGTERM'); } catch { /* 已結束 */ }

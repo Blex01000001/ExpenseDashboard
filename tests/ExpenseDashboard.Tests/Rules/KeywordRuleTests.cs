@@ -55,6 +55,36 @@ public class KeywordRuleTests
         Assert.Equal(expected, rule.Matches(note));
     }
 
+    [Theory]
+    [InlineData("BA", "ＢＡ課金", true)]
+    [InlineData("ＢＡ", "ba 課金", true)]
+    [InlineData("BA", "ｌｉｎｅｂａｎｋ", false)]
+    [InlineData("＊GPT", "ChatGPT", true)]
+    [InlineData("CLAUDE CODE", "Ｃｌａｕｄｅ　Ｃｏｄｅ 月費", true)]
+    public void Full_width_and_half_width_are_the_same(string keyword, string note, bool expected)
+    {
+        Assert.Equal(expected, new KeywordRule { Name = "測試", Keywords = [keyword] }.Matches(note));
+    }
+
+    [Fact]
+    public void Match_position_refers_to_the_original_full_width_note()
+    {
+        Assert.Equal((2, 2), new KeywordRule { Name = "測試", Keywords = ["BA"] }.FindMatch("㈱買ＢＡ石頭"));
+        Assert.Equal(["ＢＡ"], KeywordRule.ParseKeywords("ＢＡ、ba"));
+    }
+
+    [Theory]
+    [InlineData("Steam 特價", true)]
+    [InlineData("Steam 退款", false)]
+    [InlineData("Steam BA_1", false)]
+    [InlineData("Steam BA_10", true)]   // 排除關鍵字同樣只比對整個字
+    public void Excluded_keywords_win_over_keywords(string note, bool expected)
+    {
+        var rule = new KeywordRule { Name = "遊戲", Keywords = ["Steam"], ExcludedKeywords = ["退款", "BA_1"] };
+
+        Assert.Equal(expected, rule.Matches(note));
+    }
+
     [Fact]
     public void Later_whole_word_occurrence_still_matches_after_a_partial_one()
     {
@@ -78,6 +108,8 @@ public class KeywordRuleTests
     {
         Assert.Single(KeywordRule.Validate("測試", ["*"]));
         Assert.Single(KeywordRule.Validate("測試", ["BA", "**"]));
+        Assert.Single(KeywordRule.Validate("測試", ["＊"]));
+        Assert.Contains("排除", Assert.Single(KeywordRule.Validate("測試", ["BA"], ["*"])));
     }
 
     [Fact]

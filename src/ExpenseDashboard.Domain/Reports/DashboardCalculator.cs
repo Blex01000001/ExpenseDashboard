@@ -16,10 +16,19 @@ public sealed record YearSummary(
     MonthAnalysis? PeakMonth);
 
 /// <summary>
-/// 年度「較去年同期」：今年 1/1 到 <see cref="PeriodEnd"/> 的支出，對比去年同一段日期。
-/// <see cref="Ratio"/> 為增減比例（0.1 = 多 10%），去年同期沒有支出時為 null。
+/// 年度「較去年同期」：<see cref="PeriodStart"/> 到 <see cref="PeriodEnd"/>（皆為今年的日期）的支出，對比去年同一段日期。
+/// 平常從 1/1 起算；去年年中才開始記帳時，兩年都從去年開始記帳的那一天起算（使用者指定），避免比例偏高。
+/// <see cref="Ratio"/> 為增減比例（0.1 = 多 10%），去年同期沒有支出、或還沒有可比的期間時為 null。
 /// </summary>
-public sealed record YearComparison(DateOnly PeriodEnd, decimal CurrentTotal, decimal PreviousTotal, decimal? Ratio);
+public sealed record YearComparison(
+    DateOnly PeriodStart, DateOnly PeriodEnd, decimal CurrentTotal, decimal PreviousTotal, decimal? Ratio)
+{
+    /// <summary>兩年是否有重疊的可比期間；今年還沒到去年開始記帳的那一天、或今年才開始記帳時為 false。</summary>
+    public bool HasPeriod => PeriodStart <= PeriodEnd;
+
+    /// <summary>是否因為去年年中才開始記帳而不是從 1/1 起算。</summary>
+    public bool StartsLate => PeriodStart.DayOfYear > 1;
+}
 
 /// <summary>
 /// 單月花費分析。<see cref="ChangeRatio"/> 為相對上月、<see cref="YearOverYearRatio"/> 為相對去年同月的
@@ -263,20 +272,30 @@ public static class DashboardCalculator
     /// 年度較去年同期。進行中的年度比到 <paramref name="today"/>（去年同一天；2/29 對應 2/28），
     /// 已結束的年度比整年。<paramref name="transactions"/> 需包含前一年的資料。
     /// </summary>
-    public static YearComparison CompareWithPreviousYear(IEnumerable<Transaction> transactions, int year, DateOnly today)
+    /// <param name="firstRecorded">
+    /// 開始記帳的日期（所有資料中最早的一筆，不分貨幣）；晚於去年 1/1 時，兩年都從這一天起算。null 表示從 1/1 起算。
+    /// </param>
+    public static YearComparison CompareWithPreviousYear(
+        IEnumerable<Transaction> transactions, int year, DateOnly today, DateOnly? firstRecorded = null)
     {
         var periodEnd = year == today.Year ? today : new DateOnly(year, 12, 31);
         var previousEnd = periodEnd.AddYears(-1);
+        var previousStart = new DateOnly(year - 1, 1, 1);
+        if (firstRecorded > previousStart)
+        {
+            previousStart = firstRecorded.Value;
+        }
+        var periodStart = previousStart.AddYears(1);
         var expenses = Expenses(transactions).ToList();
 
         var current = expenses
-            .Where(t => t.Date >= new DateOnly(year, 1, 1) && t.Date <= periodEnd)
+            .Where(t => t.Date >= periodStart && t.Date <= periodEnd)
             .Sum(t => t.Amount);
         var previous = expenses
-            .Where(t => t.Date >= new DateOnly(year - 1, 1, 1) && t.Date <= previousEnd)
+            .Where(t => t.Date >= previousStart && t.Date <= previousEnd)
             .Sum(t => t.Amount);
 
-        return new YearComparison(periodEnd, current, previous, Ratio(current, previous));
+        return new YearComparison(periodStart, periodEnd, current, previous, Ratio(current, previous));
     }
 
     /// <summary><paramref name="year"/> 年 1–12 月每月的總花費。</summary>

@@ -66,11 +66,13 @@ public class KeywordRuleService(IDbContextFactory<ExpenseDbContext> dbFactory)
     }
 
     /// <param name="id">null 表示新增。</param>
-    public async Task<SaveResult> SaveAsync(int? id, string? name, string? rawKeywords, CancellationToken cancellationToken = default)
+    public async Task<SaveResult> SaveAsync(
+        int? id, string? name, string? rawKeywords, string? rawExcludedKeywords = null, CancellationToken cancellationToken = default)
     {
         var trimmedName = name?.Trim() ?? string.Empty;
         var keywords = KeywordRule.ParseKeywords(rawKeywords);
-        var errors = KeywordRule.Validate(trimmedName, keywords).ToList();
+        var excluded = KeywordRule.ParseKeywords(rawExcludedKeywords);
+        var errors = KeywordRule.Validate(trimmedName, keywords, excluded).ToList();
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         if (errors.Count == 0 && await db.KeywordRules.AnyAsync(r => r.Name == trimmedName && r.Id != id, cancellationToken))
@@ -96,6 +98,7 @@ public class KeywordRuleService(IDbContextFactory<ExpenseDbContext> dbFactory)
         rule ??= db.KeywordRules.Add(new KeywordRule()).Entity;
         rule.Name = trimmedName;
         rule.Keywords = keywords;
+        rule.ExcludedKeywords = excluded;
         await db.SaveChangesAsync(cancellationToken);
         return new SaveResult([]);
     }

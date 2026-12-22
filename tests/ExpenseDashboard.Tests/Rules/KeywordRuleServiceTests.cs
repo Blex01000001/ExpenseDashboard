@@ -50,6 +50,23 @@ public class KeywordRuleServiceTests
     }
 
     [Fact]
+    public async Task Excluded_keywords_are_saved_and_applied()
+    {
+        using var database = new SqliteTestDatabase();
+        await SeedAsync(database, Expense(300m, "Steam 特價"), Expense(100m, "Steam 退款"));
+        var service = new KeywordRuleService(database);
+
+        await service.SaveAsync(null, "遊戲", "Steam", "退款");
+        var summary = Assert.Single(await service.ListAsync());
+        Assert.Equal(["退款"], summary.Rule.ExcludedKeywords);
+        Assert.Equal((1, 300m), (summary.MatchCount, summary.MatchTotal));
+        Assert.Equal("Steam 特價", Assert.Single(await service.GetMatchesAsync(summary.Rule.Id)).Note);
+
+        await service.SaveAsync(summary.Rule.Id, "遊戲", "Steam", "");
+        Assert.Equal(2, Assert.Single(await service.ListAsync()).MatchCount);
+    }
+
+    [Fact]
     public async Task GetMatches_of_unknown_rule_is_empty()
     {
         using var database = new SqliteTestDatabase();

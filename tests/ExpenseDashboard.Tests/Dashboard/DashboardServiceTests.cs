@@ -125,6 +125,21 @@ public class DashboardServiceTests
     }
 
     [Fact]
+    public async Task Year_comparison_starts_when_recording_began_in_any_currency()
+    {
+        using var database = await SeedAsync(
+            New(new DateOnly(2024, 3, 1), 10m, currency: "TWD"),
+            New(new DateOnly(2024, 6, 15), 100m, currency: "JPY"),
+            New(new DateOnly(2025, 2, 1), 999m, currency: "JPY"),
+            New(new DateOnly(2025, 4, 1), 300m, currency: "JPY"));
+
+        var data = await CreateService(database).LoadAsync(new DashboardFilter(2025, "JPY"));
+
+        Assert.Equal(new DateOnly(2025, 3, 1), data.YearComparison.PeriodStart);
+        Assert.Equal(2m, data.YearComparison.Ratio);
+    }
+
+    [Fact]
     public async Task Monthly_totals_leave_future_months_empty()
     {
         using var database = await SeedAsync(New(new DateOnly(2025, 2, 1), 10m));

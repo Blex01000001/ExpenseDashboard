@@ -468,6 +468,44 @@ public class DashboardCalculatorTests
     }
 
     [Fact]
+    public void CompareWithPreviousYear_starts_both_years_on_the_day_recording_began()
+    {
+        Transaction[] transactions =
+        [
+            Expense(100m, new DateOnly(2024, 6, 15)),
+            Expense(50m, new DateOnly(2024, 10, 15)),
+            Expense(999m, new DateOnly(2025, 6, 14)),   // 去年這時還沒開始記帳，不算
+            Expense(300m, new DateOnly(2025, 6, 15)),
+        ];
+
+        var comparison = DashboardCalculator.CompareWithPreviousYear(
+            transactions, 2025, today: new DateOnly(2025, 10, 15), firstRecorded: new DateOnly(2024, 6, 15));
+
+        Assert.Equal(new DateOnly(2025, 6, 15), comparison.PeriodStart);
+        Assert.True(comparison.StartsLate);
+        Assert.Equal((300m, 150m), (comparison.CurrentTotal, comparison.PreviousTotal));
+        Assert.Equal(1m, comparison.Ratio);
+
+        // 還沒到開始記帳的那一天：沒有可比的期間。
+        var early = DashboardCalculator.CompareWithPreviousYear(
+            transactions, 2025, today: new DateOnly(2025, 6, 14), firstRecorded: new DateOnly(2024, 6, 15));
+        Assert.False(early.HasPeriod);
+        Assert.Null(early.Ratio);
+    }
+
+    [Fact]
+    public void CompareWithPreviousYear_starts_on_january_first_when_recording_began_earlier()
+    {
+        var comparison = DashboardCalculator.CompareWithPreviousYear(
+            [Expense(100m, new DateOnly(2024, 3, 1)), Expense(200m, new DateOnly(2025, 1, 1))],
+            2025, today: new DateOnly(2025, 10, 15), firstRecorded: new DateOnly(2023, 6, 15));
+
+        Assert.Equal(new DateOnly(2025, 1, 1), comparison.PeriodStart);
+        Assert.False(comparison.StartsLate);
+        Assert.Equal(1m, comparison.Ratio);
+    }
+
+    [Fact]
     public void Empty_month_has_no_breakdown()
     {
         var months = DashboardCalculator.AnalyzeMonths(
