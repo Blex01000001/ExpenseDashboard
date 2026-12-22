@@ -148,6 +148,35 @@ async function main() {
       await page.screenshot({ path: file, fullPage: true, clip: { x: 0, y: 0, width: 1280, height: Math.ceil(bottom) } });
       console.log(`✓ ${path.relative(root, file)}`);
     }
+    // 同步刪除預覽（只預覽，不刪除）：匯出檔少了一筆現金、完全沒有信用卡，並多一個無法辨識的欄位。
+    // 會多匯入幾筆資料，所以放在其他截圖之後。
+    if (!option('--csv')) {
+      const [header, ...rows] = fs.readFileSync(csv, 'utf8').trimEnd().split(/\r?\n/);
+      const recent = rows.slice(0, 30);
+      const card = recent.slice(5, 8).map((row, i) =>
+        row.replace(',現金,', ',信用卡,').replace(/[^,]+$/, `00000000-0000-4000-8000-00000000000${i}`));
+      const cardFile = path.join(work, 'card.csv');
+      const filteredFile = path.join(work, 'filtered.csv');
+      fs.writeFileSync(cardFile, [header, ...card].join('\n') + '\n');
+      fs.writeFileSync(filteredFile, [`${header},地點`, ...recent.filter((_, i) => i !== 6).map(r => `${r},台北`)].join('\n') + '\n');
+      for (const file of [cardFile, filteredFile]) {
+        await page.goto(`${baseUrl}/import`);
+        await page.waitForTimeout(1500);
+        if (file === filteredFile) await page.check('.sync-option input');
+        await page.setInputFiles('input[type=file]', file);
+        await page.waitForSelector(file === filteredFile ? '.delete-preview' : '.import-summary');
+      }
+      const checked = await page.$$eval('.missing-group input', inputs => inputs.map(i => i.checked));
+      if (checked.join() !== 'true,false') problems.push(`同步刪除預覽的勾選狀態是 [${checked}]，應為現金勾選、信用卡不勾選`);
+      for (const viewport of viewports) {
+        await page.setViewportSize(viewport);
+        const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (scrollWidth > viewport.width) problems.push(`import-sync @${viewport.width}px 有水平捲動（寬 ${scrollWidth}px）`);
+        const file = path.join(outDir, `import-sync-${viewport.name}.png`);
+        await page.screenshot({ path: file, fullPage: true });
+        console.log(`✓ ${path.relative(root, file)}`);
+      }
+    }
   } finally {
     await browser.close();
     try { process.kill(-server.pid, 'SIGTERM'); } catch { /* 已結束 */ }

@@ -5,7 +5,23 @@ namespace ExpenseDashboard.Domain.Import;
 
 public sealed record CsvImportError(int LineNumber, string Message);
 
-public sealed record CsvParseResult(IReadOnlyList<Transaction> Transactions, IReadOnlyList<CsvImportError> Errors);
+/// <summary>匯出檔的版本，由標題列判斷。</summary>
+public enum CsvExportVersion
+{
+    /// <summary>和已知的兩種版本都不同（App 可能又改了格式）。</summary>
+    Unknown,
+    /// <summary>舊版：「貨幣」欄，沒有「標籤」欄。</summary>
+    Original,
+    /// <summary>新版：「幣別」欄，並多了「標籤」欄。</summary>
+    WithTags,
+}
+
+/// <param name="UnknownColumns">標題列中無法對應、因此沒有匯入的欄位，依檔案中的順序。</param>
+public sealed record CsvFormat(CsvExportVersion Version, IReadOnlyList<string> UnknownColumns);
+
+/// <param name="Format">檔案是空的（沒有標題列）時為 null。</param>
+public sealed record CsvParseResult(
+    IReadOnlyList<Transaction> Transactions, IReadOnlyList<CsvImportError> Errors, CsvFormat? Format);
 
 /// <summary>
 /// 解析「天天記帳」匯出的 CSV。欄位依標題名稱對應，欄位順序不影響結果。
@@ -28,10 +44,12 @@ public static class DailyExpenseCsvParser
     // 選填：較新版本的匯出才有。
     private const string TagsColumn = "標籤";
 
+    private const string NewCurrencyColumn = "幣別";
+
     // 不同版本的「天天記帳」匯出用了不同欄名，統一對應到上面的名稱。
     private static readonly Dictionary<string, string> ColumnAliases = new(StringComparer.Ordinal)
     {
-        ["幣別"] = CurrencyColumn,
+        [NewCurrencyColumn] = CurrencyColumn,
     };
 
     private static readonly string[] RequiredColumns =
@@ -49,16 +67,22 @@ public static class DailyExpenseCsvParser
         if (!records.MoveNext())
         {
             errors.Add(new CsvImportError(1, "檔案是空的。"));
-            return new CsvParseResult(transactions, errors);
+            return new CsvParseResult(transactions, errors, null);
         }
 
         var header = records.Current;
-        var columns = MapColumns(header.Fields);
+        var names = header.Fields.Select(CleanHeader).ToList();
+        var columns = MapColumns(names);
+        var format = DetectFormat(names);
         var missing = RequiredColumns.Where(name => !columns.ContainsKey(name)).ToList();
         if (missing.Count > 0)
         {
-            errors.Add(new CsvImportError(header.LineNumber, $"缺少欄位：{string.Join("、", missing)}。"));
-            return new CsvParseResult(transactions, errors);
+            // 同時列出無法辨識的欄名：App 改欄名時，缺的和多的通常就是同一欄。不自動猜測對應，避免對錯欄。
+            var hint = format.UnknownColumns.Count > 0
+                ? $"檔案中無法辨識的欄位：{string.Join("、", format.UnknownColumns)}，可能是 App 改了欄名。"
+                : string.Empty;
+            errors.Add(new CsvImportError(header.LineNumber, $"缺少欄位：{string.Join("、", missing)}。{hint}"));
+            return new CsvParseResult(transactions, errors, format);
         }
 
         while (records.MoveNext())
@@ -85,19 +109,36 @@ public static class DailyExpenseCsvParser
             }
         }
 
-        return new CsvParseResult(transactions, errors);
+        return new CsvParseResult(transactions, errors, format);
     }
 
-    private static Dictionary<string, int> MapColumns(IReadOnlyList<string> headerFields)
+    // 若呼叫端沒有用 StreamReader 去掉 BOM，第一個標題會以 U+FEFF 開頭。
+    private static string CleanHeader(string field) => field.Trim().TrimStart('\uFEFF');
+
+    private static Dictionary<string, int> MapColumns(IReadOnlyList<string> names)
     {
         var columns = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < headerFields.Count; i++)
+        for (var i = 0; i < names.Count; i++)
         {
-            // 若呼叫端沒有用 StreamReader 去掉 BOM，第一個標題會以 U+FEFF 開頭。
-            var name = headerFields[i].Trim().TrimStart('\uFEFF');
-            columns.TryAdd(ColumnAliases.GetValueOrDefault(name, name), i);
+            columns.TryAdd(ColumnAliases.GetValueOrDefault(names[i], names[i]), i);
         }
         return columns;
+    }
+
+    private static CsvFormat DetectFormat(IReadOnlyList<string> names)
+    {
+        var version = (names.Contains(CurrencyColumn), names.Contains(NewCurrencyColumn), names.Contains(TagsColumn)) switch
+        {
+            (true, false, false) => CsvExportVersion.Original,
+            (false, true, true) => CsvExportVersion.WithTags,
+            _ => CsvExportVersion.Unknown,
+        };
+        var unknown = names
+            .Select((name, i) => (Name: name, Label: name.Length > 0 ? name : $"（第 {i + 1} 欄，沒有欄名）"))
+            .Where(c => c.Name != TagsColumn && !RequiredColumns.Contains(c.Name) && !ColumnAliases.ContainsKey(c.Name))
+            .Select(c => c.Label)
+            .ToList();
+        return new CsvFormat(version, unknown);
     }
 
     private static Transaction ParseRow(Func<string, string> field, List<string> errors)

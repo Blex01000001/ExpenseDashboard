@@ -6,14 +6,14 @@
 
 | 檔案 | 負責 | 常見修改 |
 |---|---|---|
-| `src/ExpenseDashboard.Domain/Import/DailyExpenseCsvParser.cs` | CSV → `Transaction`，依標題名稱對應欄位，逐列回報錯誤 | App 改欄名 → 加 `ColumnAliases` |
+| `src/ExpenseDashboard.Domain/Import/DailyExpenseCsvParser.cs` | CSV → `Transaction`，依標題名稱對應欄位，逐列回報錯誤；`CsvFormat`＝偵測到的版本與無法辨識的欄位 | App 改欄名 → 加 `ColumnAliases` |
 | `src/ExpenseDashboard.Domain/Import/CsvReader.cs` | RFC 4180 讀取（引號、欄內逗號／換行） | 很少 |
 | `src/ExpenseDashboard.Domain/Transactions/Transaction.cs` | 實體；`HasSameContent`、`ChangesFrom`（匯入比對與改動明細） | 新增欄位 |
 | `src/ExpenseDashboard.Domain/Reports/DashboardCalculator.cs` | 儀表板所有彙總（月卡、年度、較去年同期、折線項目、`AnalyzeMonth` 每月儀表板） | 新統計數字 |
 | `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 每月儀表板「全部支出」的排序（`ExpenseSort`）與類別篩選（`ExpenseFilter`） | 新排序／篩選方式 |
 | `src/ExpenseDashboard.Domain/Reports/TagCalculator.cs` | 標籤拆分與彙總 | 標籤規則 |
 | `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`） | 比對規則 |
-| `src/ExpenseDashboard.Web/Import/TransactionImporter.cs` | upsert、改動明細、同步刪除（`FindMissingAsync`／`DeleteAsync`） | 匯入規則 |
+| `src/ExpenseDashboard.Web/Import/TransactionImporter.cs` | upsert、改動明細、同步刪除（`FindMissingAsync`／`GroupMissing`／`DeleteAsync`） | 匯入規則 |
 | `src/ExpenseDashboard.Web/Dashboard/DashboardService.cs` | 撈資料（含前一整年）→ `DashboardCalculator`；`LoadMonthAsync` 給每月儀表板 | 新增儀表板資料 |
 | `src/ExpenseDashboard.Web/Rules/KeywordRuleService.cs`、`Tags/TagService.cs` | 關鍵字規則 CRUD／符合紀錄；標籤彙總 | — |
 | `src/ExpenseDashboard.Web/Data/ExpenseDbContext.cs`、`Data/Migrations/` | EF 模型與 migration | 改實體後加 migration |
@@ -78,7 +78,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 - **甜甜圈只列年度前 5 名大類別、其餘併「其他」**：讓每張月卡片同一大類別同色。
 - **關鍵字規則與標籤只進折線／彙總頁，不進甜甜圈**：一筆會同時算進多個項目，加總不等於總額。
 - **匯入覆寫規則**：「上次更新」較新、或相同但內容不同 → 覆寫；較舊 → 不動（防舊檔蓋新資料）。使用者已實測 App 改紀錄（含改類別）會更新該時間。
-- **同步刪除**：預設關閉；只看匯出檔日期範圍內；先預覽、確認才刪、只刪預覽列出的 Id；檔案有解析錯誤就不檢查（未知 UUID 會被誤判為已刪除）。
+- **同步刪除**：預設關閉；只看匯出檔日期範圍內；先預覽、確認才刪、只刪預覽中勾選的 Id；依「帳戶＋成員」分組，匯出檔裡完全沒出現的組合預設不勾（可能是匯出時有篩選）；檔案有解析錯誤就不檢查（未知 UUID 會被誤判為已刪除）。
 - **英數關鍵字只比對整個字**（`BA` 不中「linebank」），`*` 放寬一側：使用者遇過誤抓。
 
 ## 設計規範

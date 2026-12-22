@@ -91,6 +91,41 @@ public class DailyExpenseCsvParserTests
     }
 
     [Fact]
+    public void The_export_version_is_detected_from_the_header()
+    {
+        var original = ParseSampleExport().Format!;
+        Assert.Equal(CsvExportVersion.Original, original.Version);
+        Assert.Empty(original.UnknownColumns);
+
+        var withTags = ParseSampleExport("sample-export-v2.csv").Format!;
+        Assert.Equal(CsvExportVersion.WithTags, withTags.Version);
+        Assert.Empty(withTags.UnknownColumns);
+
+        Assert.Equal(CsvExportVersion.Unknown, Parse($"{Header},標籤\n").Format!.Version);
+        Assert.Null(Parse("").Format);
+    }
+
+    [Fact]
+    public void Unknown_columns_are_listed_and_the_rows_are_still_imported()
+    {
+        var result = Parse($"\uFEFF{Header},地點,\n{ValidRow},台北,\n");
+
+        Assert.Single(result.Transactions);
+        Assert.Empty(result.Errors);
+        Assert.Equal(["地點", "（第 13 欄，沒有欄名）"], result.Format!.UnknownColumns);
+    }
+
+    [Fact]
+    public void A_renamed_column_is_reported_with_the_unknown_name()
+    {
+        var result = Parse($"{Header.Replace("帳戶", "錢包")}\n{ValidRow}\n");
+
+        var error = Assert.Single(result.Errors);
+        Assert.Contains("缺少欄位：帳戶。", error.Message);
+        Assert.Contains("無法辨識的欄位：錢包", error.Message);
+    }
+
+    [Fact]
     public void Empty_note_becomes_null()
     {
         var transaction = Assert.Single(Parse($"{Header}\n{ValidRow}\n").Transactions);

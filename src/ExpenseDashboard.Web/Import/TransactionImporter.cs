@@ -12,6 +12,12 @@ public sealed record ImportChange(DateOnly Date, string Category, decimal Amount
 /// <param name="Changes">被覆寫的紀錄，依日期新到舊。</param>
 public sealed record ImportResult(ImportSummary Summary, IReadOnlyList<ImportChange> Changes);
 
+/// <summary>同一個帳戶與成員的待刪除紀錄。</summary>
+/// <param name="InExport">
+/// 匯出檔裡是否有這個帳戶＋成員的紀錄。沒有的話，很可能是匯出時篩選掉了，而不是真的刪除，所以預設不該刪。
+/// </param>
+public sealed record MissingGroup(string Account, string Member, bool InExport, IReadOnlyList<Transaction> Transactions);
+
 /// <summary>
 /// 以 <see cref="Transaction.ExternalId"/> 做 upsert：新的 UUID 新增；
 /// 已存在且 <see cref="Transaction.UpdatedAt"/> 較新、或時間相同但內容不同的覆寫；
@@ -101,6 +107,23 @@ public class TransactionImporter(IDbContextFactory<ExpenseDbContext> dbFactory)
             .Where(t => !exportedIds.Contains(t.ExternalId))
             .OrderByDescending(t => t.Date)
             .ThenBy(t => t.Id)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 把 <see cref="FindMissingAsync"/> 的結果依「帳戶＋成員」分組，組內順序不變。
+    /// 匯出檔裡有出現的組合在前，其次依帳戶、成員名稱。
+    /// </summary>
+    public static IReadOnlyList<MissingGroup> GroupMissing(
+        IEnumerable<Transaction> missing, IEnumerable<Transaction> exported)
+    {
+        var exportedKeys = exported.Select(t => (t.Account, t.Member)).ToHashSet();
+        return missing
+            .GroupBy(t => (t.Account, t.Member))
+            .Select(g => new MissingGroup(g.Key.Account, g.Key.Member, exportedKeys.Contains(g.Key), g.ToList()))
+            .OrderByDescending(g => g.InExport)
+            .ThenBy(g => g.Account, StringComparer.Ordinal)
+            .ThenBy(g => g.Member, StringComparer.Ordinal)
             .ToList();
     }
 

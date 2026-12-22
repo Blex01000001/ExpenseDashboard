@@ -21,7 +21,9 @@ internal static class TestTransactions
         string currency = "TWD",
         TransactionType type = TransactionType.Expense,
         Guid? externalId = null,
-        DateTime? updatedAt = null) => new()
+        DateTime? updatedAt = null,
+        string account = "現金",
+        string member = "自己") => new()
     {
         ExternalId = externalId ?? Guid.NewGuid(),
         Date = date ?? DefaultDate,
@@ -29,8 +31,8 @@ internal static class TestTransactions
         MajorCategory = majorCategory,
         Amount = amount,
         Currency = currency,
-        Member = "自己",
-        Account = "現金",
+        Member = member,
+        Account = account,
         Note = note,
         Tags = tags,
         Type = type,
