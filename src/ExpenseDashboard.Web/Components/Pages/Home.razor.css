@@ -10,3 +10,17 @@
     .month-grid ::deep .card {
         margin-bottom: 0;
     }
+
+/* 外觀同按鈕，但它是下載連結。 */
+.export-link {
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface-1);
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
+    .export-link:hover {
+        background: var(--surface-2);
+    }

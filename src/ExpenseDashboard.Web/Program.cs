@@ -53,6 +53,7 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapGet(SummaryExport.Path, SummaryExport.GetAsync);
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

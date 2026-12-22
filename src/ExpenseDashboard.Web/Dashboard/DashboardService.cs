@@ -118,6 +118,18 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
         ExpenseDbContext db, string currency, CancellationToken cancellationToken) =>
         db.Budgets.AsNoTracking().Where(b => b.Currency == currency).ToListAsync(cancellationToken);
 
+    /// <summary>匯出用的年度彙總表（<see cref="SummaryCsv"/>），數字與儀表板一致；該年沒有支出時為 null。</summary>
+    public async Task<string?> LoadSummaryCsvAsync(DashboardFilter filter, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var transactions = await db.Transactions
+            .AsNoTracking()
+            .Where(t => t.Type == TransactionType.Expense && t.Currency == filter.Currency && t.Date.Year == filter.Year)
+            .ToListAsync(cancellationToken);
+        CategoryMapping.Apply(transactions, await db.CategoryMappings.AsNoTracking().ToListAsync(cancellationToken));
+        return SummaryCsv.Build(transactions, filter.Year, filter.Currency);
+    }
+
     /// <summary>交易明細頁的資料：這個貨幣的全部支出（不分期間，順序不固定，由 <see cref="ExpenseList"/> 排序）。</summary>
     public async Task<IReadOnlyList<ExpenseRow>> LoadExpensesAsync(string currency, CancellationToken cancellationToken = default)
     {

@@ -7,6 +7,20 @@ namespace ExpenseDashboard.Tests.Components;
 public class DashboardPageTests : ComponentTestContext
 {
     [Fact]
+    public async Task Export_link_downloads_the_year_and_currency_on_screen()
+    {
+        Assert.Empty(Render<Home>().FindAll(".export-link"));
+        await SeedAsync(Expense(new DateOnly(2025, 3, 1), 100m), Expense(new DateOnly(2026, 3, 1), 100m));
+
+        var cut = Render<Home>();
+
+        cut.WaitForAssertion(() => Assert.Equal("export/summary.csv?year=2026&currency=TWD", cut.Find(".export-link").GetAttribute("href")));
+        Assert.True(cut.Find(".export-link").HasAttribute("download"));
+        cut.Find("select[aria-label=年度]").Change("2025");
+        cut.WaitForAssertion(() => Assert.Contains("year=2025", cut.Find(".export-link").GetAttribute("href")));
+    }
+
+    [Fact]
     public void Home_without_data_points_to_the_import_page()
     {
         var cut = Render<Home>();

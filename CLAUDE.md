@@ -11,6 +11,7 @@
 | `src/ExpenseDashboard.Domain/Transactions/Transaction.cs` | 實體；`HasSameContent`、`ChangesFrom`（匯入比對與改動明細） | 新增欄位 |
 | `src/ExpenseDashboard.Domain/Reports/DashboardCalculator.cs` | 儀表板所有彙總（月卡、年度、較去年同期、折線項目、`AnalyzeMonth` 每月儀表板） | 新統計數字 |
 | `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 支出列表（每月儀表板「全部支出」、交易明細頁）的排序（`ExpenseSort`）、篩選（`ExpenseFilter`）與類別選單分組 | 新排序／篩選方式 |
+| `src/ExpenseDashboard.Domain/Reports/SummaryCsv.cs`、`src/ExpenseDashboard.Web/Dashboard/SummaryExport.cs` | 年度彙總表 CSV（大類別 × 月份）；下載端點 `/export/summary.csv?year=&currency=` | 匯出欄位 |
 | `src/ExpenseDashboard.Domain/Reports/TagCalculator.cs` | 標籤拆分與彙總 | 標籤規則 |
 | `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`、全形半形、排除關鍵字） | 比對規則 |
 | `src/ExpenseDashboard.Domain/Rules/CategoryMapping.cs`、`src/ExpenseDashboard.Web/Categories/CategoryMappingService.cs` | 「類別 → 大類別」對應：套用（`Apply`）、讀取與設定 | 歸組規則 |
