@@ -24,6 +24,11 @@
         resize: vertical;
     }
 
+.excluded-keywords {
+    display: block;
+    font-size: 0.8125rem;
+}
+
 .form-errors {
     margin: 0;
     padding-left: 1.25rem;

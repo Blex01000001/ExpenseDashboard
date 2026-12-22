@@ -47,7 +47,13 @@ else
                                 @rule.Name
                             </button>
                         </td>
-                        <td>@string.Join("、", rule.Keywords)</td>
+                        <td>
+                            @string.Join("、", rule.Keywords)
+                            @if (rule.ExcludedKeywords.Count > 0)
+                            {
+                                <span class="muted excluded-keywords">排除：@string.Join("、", rule.ExcludedKeywords)</span>
+                            }
+                        </td>
                         <td class="num" data-label="符合筆數">@Display.Count(summary.MatchCount)</td>
                         <td class="num" data-label="符合金額">@Display.Whole(summary.MatchTotal)</td>
                         <td class="actions-cell" @onclick:stopPropagation>
@@ -120,9 +126,14 @@ else
         關鍵字（每行一個，或用逗號、頓號分隔）
         <textarea @bind="keywords" rows="3" placeholder="例如：Steam、BA"></textarea>
     </label>
+    <label>
+        排除關鍵字（可留空；備註有這些字就不算）
+        <textarea @bind="excluded" rows="2" placeholder="例如：退款"></textarea>
+    </label>
     <p class="muted form-hint">
         英文或數字關鍵字只比對「整個字」：BA 符合「BA 課金」「BA課金」，不符合「linebank」。
         要讓它也符合字的一部分，在該側加 <code>*</code>，例如 <code>*GPT</code> 會符合「ChatGPT」。
+        排除關鍵字的比對方式相同。全形與半形視為相同。
     </p>
     @if (errors.Count > 0)
     {
@@ -153,6 +164,7 @@ else
     private int? confirmDeleteId;
     private string? name;
     private string? keywords;
+    private string? excluded;
     private IReadOnlyList<string> errors = [];
     private bool isBusy;
 
@@ -188,6 +200,7 @@ else
         editingId = rule.Id;
         name = rule.Name;
         keywords = string.Join("\n", rule.Keywords);
+        excluded = string.Join("\n", rule.ExcludedKeywords);
         errors = [];
         confirmDeleteId = null;
         StateHasChanged();
@@ -199,6 +212,7 @@ else
         editingId = null;
         name = null;
         keywords = null;
+        excluded = null;
         errors = [];
     }
 
@@ -207,7 +221,7 @@ else
         isBusy = true;
         try
         {
-            var result = await Rules.SaveAsync(editingId, name, keywords);
+            var result = await Rules.SaveAsync(editingId, name, keywords, excluded);
             errors = result.Errors;
             if (result.Succeeded)
             {
