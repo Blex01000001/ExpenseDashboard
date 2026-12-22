@@ -1,0 +1,80 @@
+/* 支出列表。 */
+
+.expense-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+    .expense-table th, .expense-table td {
+        padding: 0.5rem;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top;
+    }
+
+    .expense-table th {
+        color: var(--text-muted);
+        font-weight: normal;
+    }
+
+    .expense-table .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+.expense-date {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.expense-account {
+    color: var(--text-secondary);
+}
+
+.expense-note {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+/* 窄螢幕：一筆一張小卡（第一列日期、類別、金額；第二列帳戶、備註）。用子代選擇器。 */
+@media (max-width: 720px) {
+    .expense-table > thead {
+        display: none;
+    }
+
+    .expense-table > tbody > tr {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 0.125rem 0.75rem;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+        .expense-table > tbody > tr > td {
+            padding: 0;
+            border: none;
+        }
+
+            .expense-table > tbody > tr > td.num {
+                order: 1;
+            }
+
+            .expense-table > tbody > tr > td.expense-account {
+                order: 2;
+            }
+
+            .expense-table > tbody > tr > td.expense-note {
+                order: 2;
+                grid-column: 1 / -1;
+            }
+
+            .expense-table > tbody > tr > td.expense-account + td.expense-note {
+                grid-column: 2 / -1;
+            }
+
+            .expense-table > tbody > tr > td.expense-note:empty {
+                display: none;
+            }
+}

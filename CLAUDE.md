@@ -10,18 +10,19 @@
 | `src/ExpenseDashboard.Domain/Import/CsvReader.cs` | RFC 4180 讀取（引號、欄內逗號／換行） | 很少 |
 | `src/ExpenseDashboard.Domain/Transactions/Transaction.cs` | 實體；`HasSameContent`、`ChangesFrom`（匯入比對與改動明細） | 新增欄位 |
 | `src/ExpenseDashboard.Domain/Reports/DashboardCalculator.cs` | 儀表板所有彙總（月卡、年度、較去年同期、折線項目、`AnalyzeMonth` 每月儀表板） | 新統計數字 |
-| `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 每月儀表板「全部支出」的排序（`ExpenseSort`）與類別／日期／關鍵字篩選（`ExpenseFilter`） | 新排序／篩選方式 |
+| `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 支出列表（每月儀表板「全部支出」、交易明細頁）的排序（`ExpenseSort`）、篩選（`ExpenseFilter`）與類別選單分組 | 新排序／篩選方式 |
 | `src/ExpenseDashboard.Domain/Reports/TagCalculator.cs` | 標籤拆分與彙總 | 標籤規則 |
 | `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`、全形半形、排除關鍵字） | 比對規則 |
 | `src/ExpenseDashboard.Domain/Rules/CategoryMapping.cs`、`src/ExpenseDashboard.Web/Categories/CategoryMappingService.cs` | 「類別 → 大類別」對應：套用（`Apply`）、讀取與設定 | 歸組規則 |
 | `src/ExpenseDashboard.Domain/Reports/Budget.cs`、`src/ExpenseDashboard.Web/Budgets/BudgetService.cs` | 每月預算：實體與進度計算（`BudgetCalculator`）、讀取與設定 | 預算規則 |
 | `src/ExpenseDashboard.Web/Import/TransactionImporter.cs` | upsert、改動明細、同步刪除（`FindMissingAsync`／`GroupMissing`／`DeleteAsync`） | 匯入規則 |
-| `src/ExpenseDashboard.Web/Dashboard/DashboardService.cs` | 撈資料（含前一整年）→ `DashboardCalculator`；`LoadMonthAsync` 給每月儀表板 | 新增儀表板資料 |
+| `src/ExpenseDashboard.Web/Dashboard/DashboardService.cs` | 撈資料（含前一整年）→ `DashboardCalculator`；`LoadMonthAsync` 給每月儀表板、`LoadExpensesAsync` 給交易明細頁 | 新增儀表板資料 |
 | `src/ExpenseDashboard.Web/Rules/KeywordRuleService.cs`、`Tags/TagService.cs` | 關鍵字規則 CRUD／符合紀錄；標籤彙總 | — |
 | `src/ExpenseDashboard.Web/Data/ExpenseDbContext.cs`、`Data/Migrations/` | EF 模型與 migration | 改實體後加 migration |
 | `src/ExpenseDashboard.Web/Program.cs` | DI 註冊、啟動時 `Database.Migrate()` | 新服務要在這註冊 |
 | `Components/Pages/Home.razor` | 儀表板版面（`?year=&currency=` 可指定初始篩選） | 版面調整 |
 | `Components/Pages/MonthDashboard.razor`、`MonthDailyChart.razor`(+`.js`) | 每月儀表板 `/month/{年}/{月}?currency=`（月卡片整張可點進入）：摘要、每日花費圖、大類別分布、單筆最高支出、全部支出（排序＋搜尋＋日期／類別篩選；點圖上某一天或類別會直接篩過去） | 版面由實作者決定，使用者可再調整 |
+| `Components/Pages/TransactionList.razor`；`CategorySelect.razor`、`ExpenseTable.razor` | 交易明細頁 `/transactions`（跨月份，期間／類別／帳戶／關鍵字）；與每月儀表板共用的類別選單、支出表格 | 新篩選條件 |
 | `Components/Pages/MonthlyTrendCard.razor`、`MonthCard.razor`、`ChangeBadge.razor`、`BudgetBar.razor`；`Components/ChartTheme.cs` | 每月花費圖、月卡片、▲▼ 增減、預算進度條；圖表色票與格式化 | 圖表 |
 | `Components/Pages/Import.razor`、`KeywordRules.razor`、`Categories.razor`、`Budgets.razor`、`Tags.razor`；`YearCurrencyFilter.razor` | 匯入頁、`/keywords`、`/categories`、`/budgets`、`/tags`；標題列年度／貨幣選單（儀表板與標籤頁共用） | — |
 | `Components/Layout/MainLayout.razor`(+`.css`) | 左上懸浮導覽、錯誤提示列、`main` 讓位 | 新頁面要加導覽按鈕 |

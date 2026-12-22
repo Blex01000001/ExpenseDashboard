@@ -118,6 +118,18 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
         ExpenseDbContext db, string currency, CancellationToken cancellationToken) =>
         db.Budgets.AsNoTracking().Where(b => b.Currency == currency).ToListAsync(cancellationToken);
 
+    /// <summary>交易明細頁的資料：這個貨幣的全部支出（不分期間，順序不固定，由 <see cref="ExpenseList"/> 排序）。</summary>
+    public async Task<IReadOnlyList<ExpenseRow>> LoadExpensesAsync(string currency, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var transactions = await db.Transactions
+            .AsNoTracking()
+            .Where(t => t.Type == TransactionType.Expense && t.Currency == currency)
+            .ToListAsync(cancellationToken);
+        CategoryMapping.Apply(transactions, await db.CategoryMappings.AsNoTracking().ToListAsync(cancellationToken));
+        return transactions.Select(t => DashboardCalculator.ToExpenseRow(t) with { Account = t.Account }).ToList();
+    }
+
     /// <summary>每月儀表板的資料：該月、上個月、去年同月，以及用來固定大類別顏色的年度前幾名。</summary>
     public async Task<MonthPageData> LoadMonthAsync(MonthFilter filter, CancellationToken cancellationToken = default)
     {
