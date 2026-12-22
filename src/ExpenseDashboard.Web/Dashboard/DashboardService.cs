@@ -1,4 +1,5 @@
 using ExpenseDashboard.Domain.Reports;
+using ExpenseDashboard.Domain.Rules;
 using ExpenseDashboard.Domain.Transactions;
 using ExpenseDashboard.Web.Data;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,10 @@ public sealed record DashboardData(
     IReadOnlyList<TrendItem> TrendItems,
     IReadOnlyList<string> FeaturedMajorCategories);
 
-/// <summary>從資料庫取出指定年份與貨幣的支出，交給 <see cref="DashboardCalculator"/> 彙總。</summary>
+/// <summary>
+/// 從資料庫取出指定年份與貨幣的支出，套用使用者設定的「類別 → 大類別」（<see cref="CategoryMapping"/>），
+/// 再交給 <see cref="DashboardCalculator"/> 彙總。
+/// </summary>
 public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, TimeProvider timeProvider)
 {
     public const string DefaultCurrency = "TWD";
@@ -82,6 +86,8 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
                         && t.Date <= to)
             .ToListAsync(cancellationToken);
 
+        CategoryMapping.Apply(transactions, await db.CategoryMappings.AsNoTracking().ToListAsync(cancellationToken));
+
         var rules = await db.KeywordRules.AsNoTracking().ToListAsync(cancellationToken);
 
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
@@ -109,6 +115,7 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
             .AsNoTracking()
             .Where(t => t.Date >= from && t.Date <= to)
             .ToListAsync(cancellationToken);
+        CategoryMapping.Apply(transactions, await db.CategoryMappings.AsNoTracking().ToListAsync(cancellationToken));
 
         var dates = expenses.Select(t => t.Date);
         var earliest = await dates.OrderBy(d => d).Select(d => (DateOnly?)d).FirstOrDefaultAsync(cancellationToken);

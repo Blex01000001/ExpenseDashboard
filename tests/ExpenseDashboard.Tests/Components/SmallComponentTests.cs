@@ -83,7 +83,7 @@ public class SmallComponentTests : ComponentTestContext
         Assert.Contains("發生未預期的錯誤", cut.Find("#blazor-error-ui").TextContent);
         Assert.Equal("重新載入", cut.Find("#blazor-error-ui .reload").TextContent);
         Assert.Equal(
-            ["儀表板", "匯入 CSV", "備註關鍵字", "標籤彙總"],
+            ["儀表板", "匯入 CSV", "備註關鍵字", "類別歸組", "標籤彙總"],
             cut.FindAll(".fab-label").Select(e => e.TextContent));
         Assert.Contains("內容", cut.Find("main").TextContent);
     }

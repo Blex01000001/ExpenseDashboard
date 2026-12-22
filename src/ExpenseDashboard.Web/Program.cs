@@ -1,4 +1,5 @@
 using ApexCharts;
+using ExpenseDashboard.Web.Categories;
 using ExpenseDashboard.Web.Components;
 using ExpenseDashboard.Web.Dashboard;
 using ExpenseDashboard.Web.Data;
@@ -21,6 +22,7 @@ builder.Services.AddScoped<TransactionImporter>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<KeywordRuleService>();
 builder.Services.AddScoped<TagService>();
+builder.Services.AddScoped<CategoryMappingService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddApexCharts();

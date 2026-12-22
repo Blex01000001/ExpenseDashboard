@@ -2,6 +2,7 @@ using ApexCharts;
 using Bunit;
 using ExpenseDashboard.Domain.Transactions;
 using ExpenseDashboard.Tests.Data;
+using ExpenseDashboard.Web.Categories;
 using ExpenseDashboard.Web.Dashboard;
 using ExpenseDashboard.Web.Data;
 using ExpenseDashboard.Web.Import;
@@ -32,6 +33,7 @@ public abstract class ComponentTestContext : BunitContext
         Services.AddScoped<TransactionImporter>();
         Services.AddScoped<KeywordRuleService>();
         Services.AddScoped<TagService>();
+        Services.AddScoped<CategoryMappingService>();
     }
 
     protected SqliteTestDatabase Database { get; }
