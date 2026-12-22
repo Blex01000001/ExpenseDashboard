@@ -360,7 +360,7 @@ public static class DashboardCalculator
     /// <summary>沒有大類別的類別（例如「運動」）直接用類別名稱當大類別，不全部擠進同一個「未分類」。</summary>
     private static ExpenseRow ToExpenseRow(Transaction t) => new(t.Date, MajorCategoryName(t), CategoryName(t), t.Note, t.Amount);
 
-    private static string MajorCategoryName(Transaction t) => t.MajorCategory ?? CategoryName(t);
+    internal static string MajorCategoryName(Transaction t) => t.MajorCategory ?? CategoryName(t);
 
     private static string CategoryName(Transaction t) => string.IsNullOrEmpty(t.Category) ? UncategorizedName : t.Category;
 

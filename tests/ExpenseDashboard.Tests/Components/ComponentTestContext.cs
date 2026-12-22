@@ -2,6 +2,7 @@ using ApexCharts;
 using Bunit;
 using ExpenseDashboard.Domain.Transactions;
 using ExpenseDashboard.Tests.Data;
+using ExpenseDashboard.Web.Budgets;
 using ExpenseDashboard.Web.Categories;
 using ExpenseDashboard.Web.Dashboard;
 using ExpenseDashboard.Web.Data;
@@ -34,6 +35,7 @@ public abstract class ComponentTestContext : BunitContext
         Services.AddScoped<KeywordRuleService>();
         Services.AddScoped<TagService>();
         Services.AddScoped<CategoryMappingService>();
+        Services.AddScoped<BudgetService>();
     }
 
     protected SqliteTestDatabase Database { get; }

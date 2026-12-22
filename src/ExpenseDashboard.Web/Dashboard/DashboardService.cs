@@ -26,20 +26,24 @@ public sealed record MonthFilter(int Year, int Month, string Currency);
 /// <param name="FeaturedMajorCategories">與儀表板月卡片相同的年度前幾名大類別，讓同一個大類別在兩個頁面同色。</param>
 /// <param name="HasPrevious">資料中是否還有比這個月更早的月份（決定「上個月」導覽是否可按）。</param>
 /// <param name="HasNext">資料中是否還有比這個月更晚的月份。</param>
+/// <param name="Budgets">這個月各項預算的進度；沒設定預算時為空。</param>
 public sealed record MonthPageData(
     MonthDetail Detail,
     IReadOnlyList<string> FeaturedMajorCategories,
     bool HasPrevious,
-    bool HasNext);
+    bool HasNext,
+    IReadOnlyList<BudgetProgress> Budgets);
 
 /// <param name="FeaturedMajorCategories">圓餅圖固定配色的大類別（年度前幾名，依序），每張月卡片共用。</param>
+/// <param name="Budgets">各月份（1–12，只有 <paramref name="Months"/> 裡的）的預算進度；沒設定預算時各月皆為空。</param>
 public sealed record DashboardData(
     YearSummary Year,
     YearComparison YearComparison,
     IReadOnlyList<MonthAnalysis> Months,
     IReadOnlyList<MonthValue> MonthlyTotals,
     IReadOnlyList<TrendItem> TrendItems,
-    IReadOnlyList<string> FeaturedMajorCategories);
+    IReadOnlyList<string> FeaturedMajorCategories,
+    IReadOnlyDictionary<int, IReadOnlyList<BudgetProgress>> Budgets);
 
 /// <summary>
 /// 從資料庫取出指定年份與貨幣的支出，套用使用者設定的「類別 → 大類別」（<see cref="CategoryMapping"/>），
@@ -88,6 +92,7 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
 
         CategoryMapping.Apply(transactions, await db.CategoryMappings.AsNoTracking().ToListAsync(cancellationToken));
 
+        var budgets = await LoadBudgetsAsync(db, filter.Currency, cancellationToken);
         var rules = await db.KeywordRules.AsNoTracking().ToListAsync(cancellationToken);
 
         // 開始記帳日不分貨幣與收支：某個貨幣年中才第一次用到，不代表那時才開始記帳。
@@ -105,8 +110,13 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
             months,
             DashboardCalculator.MonthlyTotals(transactions, filter.Year, today),
             DashboardCalculator.TrendItems(transactions, filter.Year, today, rules),
-            DashboardCalculator.FeaturedMajorCategories(transactions, filter.Year));
+            DashboardCalculator.FeaturedMajorCategories(transactions, filter.Year),
+            months.ToDictionary(m => m.Month, m => BudgetCalculator.Progress(transactions, budgets, m.Year, m.Month)));
     }
+
+    private static Task<List<Budget>> LoadBudgetsAsync(
+        ExpenseDbContext db, string currency, CancellationToken cancellationToken) =>
+        db.Budgets.AsNoTracking().Where(b => b.Currency == currency).ToListAsync(cancellationToken);
 
     /// <summary>每月儀表板的資料：該月、上個月、去年同月，以及用來固定大類別顏色的年度前幾名。</summary>
     public async Task<MonthPageData> LoadMonthAsync(MonthFilter filter, CancellationToken cancellationToken = default)
@@ -133,6 +143,8 @@ public class DashboardService(IDbContextFactory<ExpenseDbContext> dbFactory, Tim
             DashboardCalculator.AnalyzeMonth(transactions, filter.Year, filter.Month, today),
             DashboardCalculator.FeaturedMajorCategories(transactions, filter.Year),
             earliest is { } e && e < first,
-            latest is { } l && l >= first.AddMonths(1));
+            latest is { } l && l >= first.AddMonths(1),
+            BudgetCalculator.Progress(
+                transactions, await LoadBudgetsAsync(db, filter.Currency, cancellationToken), filter.Year, filter.Month));
     }
 }
