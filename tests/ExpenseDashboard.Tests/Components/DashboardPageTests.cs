@@ -106,6 +106,15 @@ public class DashboardPageTests : ComponentTestContext
         Assert.Equal(["晚餐", "午餐", "AI 服務（備註）", "旅行（標籤）"], Chips(cut));
         Assert.Contains(cut.FindAll(".trend-picker optgroup"), g => g.GetAttribute("label") == "標籤");
 
+        // 點項目暫時隱藏那條線：標籤還在，圖上的數列少一條；再點一次恢復。
+        Assert.Equal(["none", "6", "2", "10"], cut.FindAll(".chip-line line").Select(l => l.GetAttribute("stroke-dasharray")));
+        cut.FindAll(".chip-toggle")[1].Click();
+        Assert.Equal(4, Chips(cut).Count);
+        Assert.Equal("false", cut.FindAll(".chip-toggle")[1].GetAttribute("aria-pressed"));
+        Assert.Single(cut.FindAll(".chip-hidden"));
+        cut.FindAll(".chip-toggle")[1].Click();
+        Assert.Empty(cut.FindAll(".chip-hidden"));
+
         cut.FindAll(".chip-remove")[0].Click();
         Assert.Equal(["午餐", "AI 服務（備註）", "旅行（標籤）"], Chips(cut));
         Assert.Contains(JSInterop.Invocations, i => i.Identifier == "localStorage.setItem");
