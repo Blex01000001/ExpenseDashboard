@@ -1,0 +1,90 @@
+@page "/categories"
+@using ExpenseDashboard.Domain.Reports
+@using ExpenseDashboard.Domain.Rules
+@using ExpenseDashboard.Web.Categories
+@inject CategoryMappingService Mappings
+@*
+    類別歸組頁：列出 CSV 沒有大類別的類別，每列一個可輸入也可選既有大類別的欄位，離開欄位或選好就儲存；清空＝取消歸組。
+    筆數與金額是全部年份、全部貨幣。套用規則見 CategoryMapping.Apply。
+*@
+
+<PageTitle>類別歸組</PageTitle>
+
+<div class="page-header">
+    <h1>類別歸組</h1>
+</div>
+
+<p class="muted">
+    這裡列出在 App 裡沒有大類別的類別。填上大類別後，儀表板會把它算進那個大類別；留空則維持自己當一個大類別。
+    可以選既有的，也可以輸入新名稱。修改後立刻套用到全部資料，不用重新匯入，也不會改到匯入的紀錄。
+</p>
+
+@if (groups is null)
+{
+    <p>載入中…</p>
+}
+else if (groups.Rows.Count == 0)
+{
+    <p class="muted">目前沒有需要歸組的類別：匯入的支出都已經有大類別，或還沒有匯入資料。</p>
+}
+else
+{
+    <section class="card" aria-label="沒有大類別的類別">
+        <datalist id="major-categories">
+            @foreach (var major in groups.MajorCategories)
+            {
+                <option value="@major"></option>
+            }
+        </datalist>
+        <table class="rule-table">
+            <thead>
+                <tr><th>類別</th><th>歸入大類別</th><th class="num">筆數</th><th class="num">金額</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in groups.Rows)
+                {
+                    var name = DisplayName(row.Category);
+                    <tr class="category-row" @key="row.Category">
+                        <td>@name</td>
+                        <td>
+                            <input @key="@($"{row.Category}|{inputVersion}")" list="major-categories" value="@row.MajorCategory"
+                                   maxlength="@CategoryMapping.MaxNameLength" placeholder="自己當大類別" autocomplete="off"
+                                   aria-label="「@name」歸入的大類別" @onchange="e => SetAsync(row, e.Value?.ToString())" />
+                        </td>
+                        <td class="num" data-label="筆數">@Display.Count(row.Count)</td>
+                        <td class="num" data-label="金額">@Display.Whole(row.Total)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="muted table-note">筆數與金額為全部年份、全部貨幣的支出。</p>
+    </section>
+    <p class="save-status" role="status">@status</p>
+}
+
+@code {
+    private CategoryGroups? groups;
+    private string? status;
+    private int inputVersion;
+
+    protected override async Task OnInitializedAsync() => groups = await Mappings.ListAsync();
+
+    private async Task SetAsync(CategoryGroupRow row, string? entered)
+    {
+        await Mappings.SetAsync(row.Category, entered);
+        groups = await Mappings.ListAsync();
+
+        var saved = groups.Rows.FirstOrDefault(r => r.Category == row.Category)?.MajorCategory;
+        if ((saved ?? string.Empty) != entered)
+        {
+            // 存的值和輸入的不同（去掉了空白）：重建輸入框才會顯示存下來的值。平常不重建，以免游標跑掉。
+            inputVersion++;
+        }
+        status = saved is null
+            ? $"已儲存：「{DisplayName(row.Category)}」自己當大類別。"
+            : $"已儲存：「{DisplayName(row.Category)}」歸入「{saved}」。";
+    }
+
+    private static string DisplayName(string category) =>
+        category.Length > 0 ? category : DashboardCalculator.UncategorizedName;
+}
