@@ -10,7 +10,7 @@
 | `src/ExpenseDashboard.Domain/Import/CsvReader.cs` | RFC 4180 讀取（引號、欄內逗號／換行） | 很少 |
 | `src/ExpenseDashboard.Domain/Transactions/Transaction.cs` | 實體；`HasSameContent`、`ChangesFrom`（匯入比對與改動明細） | 新增欄位 |
 | `src/ExpenseDashboard.Domain/Reports/DashboardCalculator.cs` | 儀表板所有彙總（月卡、年度、較去年同期、折線項目、`AnalyzeMonth` 每月儀表板） | 新統計數字 |
-| `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 每月儀表板「全部支出」的排序（`ExpenseSort`）與類別篩選（`ExpenseFilter`） | 新排序／篩選方式 |
+| `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 每月儀表板「全部支出」的排序（`ExpenseSort`）與類別／日期／關鍵字篩選（`ExpenseFilter`） | 新排序／篩選方式 |
 | `src/ExpenseDashboard.Domain/Reports/TagCalculator.cs` | 標籤拆分與彙總 | 標籤規則 |
 | `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`） | 比對規則 |
 | `src/ExpenseDashboard.Web/Import/TransactionImporter.cs` | upsert、改動明細、同步刪除（`FindMissingAsync`／`DeleteAsync`） | 匯入規則 |
@@ -19,7 +19,7 @@
 | `src/ExpenseDashboard.Web/Data/ExpenseDbContext.cs`、`Data/Migrations/` | EF 模型與 migration | 改實體後加 migration |
 | `src/ExpenseDashboard.Web/Program.cs` | DI 註冊、啟動時 `Database.Migrate()` | 新服務要在這註冊 |
 | `Components/Pages/Home.razor` | 儀表板版面（`?year=&currency=` 可指定初始篩選） | 版面調整 |
-| `Components/Pages/MonthDashboard.razor`、`MonthDailyChart.razor` | 每月儀表板 `/month/{年}/{月}?currency=`（月卡片整張可點進入）：摘要、每日花費圖、大類別分布、單筆最高支出、全部支出（排序＋類別篩選） | 版面由實作者決定，使用者可再調整 |
+| `Components/Pages/MonthDashboard.razor`、`MonthDailyChart.razor`(+`.js`) | 每月儀表板 `/month/{年}/{月}?currency=`（月卡片整張可點進入）：摘要、每日花費圖、大類別分布、單筆最高支出、全部支出（排序＋搜尋＋日期／類別篩選；點圖上某一天或類別會直接篩過去） | 版面由實作者決定，使用者可再調整 |
 | `Components/Pages/MonthlyTrendCard.razor`、`MonthCard.razor`、`ChangeBadge.razor`；`Components/ChartTheme.cs` | 每月花費圖、月卡片、▲▼ 增減；圖表色票與格式化 | 圖表 |
 | `Components/Pages/Import.razor`、`KeywordRules.razor`、`Tags.razor`；`YearCurrencyFilter.razor` | 匯入頁、`/keywords`、`/tags`；標題列年度／貨幣選單（儀表板與標籤頁共用） | — |
 | `Components/Layout/MainLayout.razor`(+`.css`) | 左上懸浮導覽、錯誤提示列、`main` 讓位 | 新頁面要加導覽按鈕 |
@@ -28,7 +28,7 @@
 | `tests/.../Data/SqliteTestDatabase.cs`、`FixedTimeProvider.cs`、`TestTransactions.cs`、`Components/ComponentTestContext.cs` | 測試用 DB、固定「今天」、測試交易（只指定在意的欄位）、bUnit 共用環境 | 新欄位加預設值 |
 | `tests/.../TestData/sample-export*.csv` | 新舊兩版匯出格式範例（虛構） | 新格式加一份 |
 | `src/ExpenseDashboard.Web/wwwroot/favicon.svg`（+`favicon.png`、`apple-touch-icon.png`） | 頁籤圖示，在 `Components/App.razor` 引用 | 改 SVG 後用 Playwright 重新轉出 32／180 px PNG |
-| `scripts/check-ui.cjs`、`scripts/demo-data.py` | 截圖檢查（含頁籤圖示可載入、月卡片甜甜圈提示與點擊）、虛構資料產生器 | 新頁面加進 `pages` |
+| `scripts/check-ui.cjs`、`scripts/demo-data.py` | 截圖檢查（含頁籤圖示可載入、月卡片甜甜圈提示與點擊、每月儀表板點選篩選）、虛構資料產生器 | 新頁面加進 `pages` |
 | `.claude/hooks/session-start.sh`、`.claude/settings.json` | 雲端開機裝 .NET 10 SDK＋restore；常用指令免詢問白名單 | 新常用指令加白名單 |
 | `.github/workflows/ci.yml` | 每次 push／PR 跑 `dotnet test`（Release） | — |
 
@@ -71,6 +71,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 - **金額用 `decimal`**：SQLite 存成 TEXT，`Sum` 可轉譯（有測試）；`OrderBy` decimal 若出錯改在用戶端排序。
 - **每張 ApexChart 各自一個 `ApexChartOptions` 實例**：共用時其中一張畫不出來。
 - **圖表格式化用 options 裡的 JS 字串（`Formatter = "function ..."`）**：Interactive Server 不支援 `FormatYAxisLabel` 等 C# 委派。
+- **每日花費圖的點擊用 DOM `onclick`＋`MonthDailyChart.razor.js` 換算日期，不用 ApexCharts 的 `OnClick`**：觸控裝置上拿不到日期，滑動經過也會觸發。
 - **篩選改變用 `@key` 重建圖表**，不用 `UpdateSeriesAsync`。
 - **畫面上的金額／筆數／百分比／日期一律用 `Components/Display.cs`**（InvariantCulture；百分比不用 `"P0"`，伺服器文化會在數字和 % 之間插空白）。類別不能叫 `Format`：和 `ApexCharts.Format` 撞名。
 - **只看支出**：使用者沒有收入；解析器仍接受「收」，但所有彙總忽略收入。
