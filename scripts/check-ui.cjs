@@ -25,6 +25,7 @@ const baseUrl = `http://localhost:${port}`;
 
 const pages = [
   { name: 'dashboard', path: '/', ready: '.month-card .apexcharts-svg' },
+  { name: 'transactions', path: '/transactions', ready: '.all-transactions' },
   { name: 'import', path: '/import', ready: 'input[type=file]' },
   { name: 'keywords', path: '/keywords', ready: '.rule-row' },
   { name: 'categories', path: '/categories', ready: '.category-row' },
@@ -207,6 +208,31 @@ async function main() {
       }
       await page.locator('.breakdown > summary').first().click();
       await expectFiltered('點類別', () => page.locator('.breakdown[open] .link-button').first().click());
+    }
+
+    // 交易明細：自訂期間（日期欄位最多的狀態）＋類別＋關鍵字，筆數要變少，手機不可水平捲動。
+    await page.goto(`${baseUrl}/transactions`);
+    await page.waitForSelector('.all-transactions');
+    await page.waitForTimeout(1500);
+    const allCount = await page.locator('.list-total').textContent();
+    await page.selectOption('select[aria-label=期間]', 'custom');
+    await page.fill('input[aria-label=開始日期]', `${new Date().getFullYear() - 1}-06-15`);
+    await page.press('input[aria-label=開始日期]', 'Tab');
+    await page.fill('input[type=search]', '聚餐');
+    try {
+      await page.waitForFunction(before => document.querySelector('.list-total').textContent !== before
+        && [...document.querySelectorAll('.all-transactions .expense-note')].every(n => n.textContent.includes('聚餐')), allCount, { timeout: 5000 });
+      console.log(`✓ 交易明細篩選：${allCount} → ${await page.locator('.list-total').textContent()}`);
+    } catch {
+      problems.push('交易明細的期間與關鍵字篩選沒有生效');
+    }
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      if (scrollWidth > viewport.width) problems.push(`交易明細篩選 @${viewport.width}px 有水平捲動（寬 ${scrollWidth}px）`);
+      const file = path.join(outDir, `transactions-filter-${viewport.name}.png`);
+      await page.screenshot({ path: file });
+      console.log(`✓ ${path.relative(root, file)}`);
     }
 
     for (const viewport of viewports) {

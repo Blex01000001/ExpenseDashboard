@@ -1,0 +1,39 @@
+@using ExpenseDashboard.Domain.Reports
+@* 支出列表（每月儀表板的最高單筆與全部支出、交易明細頁共用）。窄螢幕時一筆一張小卡。 *@
+
+<table class="expense-table @CssClass">
+    <thead>
+        <tr>
+            <th>日期</th>
+            <th>類別</th>
+            @if (ShowAccount)
+            {
+                <th>帳戶</th>
+            }
+            <th>備註</th>
+            <th class="num">金額</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var expense in Rows)
+        {
+            <tr>
+                <td class="expense-date">@Display.Date(expense.Date)</td>
+                <td>@expense.Category</td>
+                @if (ShowAccount)
+                {
+                    <td class="expense-account">@expense.Account</td>
+                }
+                <td class="expense-note">@expense.Note</td>
+                <td class="num">@Display.Amount(expense.Amount, Currency)</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ExpenseRow> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public string Currency { get; set; } = string.Empty;
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public bool ShowAccount { get; set; }
+}

@@ -61,7 +61,11 @@ public sealed record DayValue(int Day, decimal? Amount, decimal? Cumulative);
 public sealed record MajorCategoryBreakdown(string Name, decimal Amount, decimal Share, IReadOnlyList<CategoryTotal> Categories);
 
 /// <summary>單筆支出（「最高單筆支出」與「全部支出」列表用）。<see cref="MajorCategory"/> 規則同大類別分布（沒有大類別時等於類別）。</summary>
-public sealed record ExpenseRow(DateOnly Date, string MajorCategory, string Category, string? Note, decimal Amount);
+public sealed record ExpenseRow(DateOnly Date, string MajorCategory, string Category, string? Note, decimal Amount)
+{
+    /// <summary>帳戶；只有交易明細頁會填。</summary>
+    public string? Account { get; init; }
+}
 
 /// <summary>
 /// 每月儀表板的資料。<see cref="Expenses"/> 是當月全部支出（日期新到舊，同一天金額大到小），排序與篩選見 <see cref="ExpenseList"/>。
@@ -358,7 +362,7 @@ public static class DashboardCalculator
         transactions.Where(t => t.Type == TransactionType.Expense);
 
     /// <summary>沒有大類別的類別（例如「運動」）直接用類別名稱當大類別，不全部擠進同一個「未分類」。</summary>
-    private static ExpenseRow ToExpenseRow(Transaction t) => new(t.Date, MajorCategoryName(t), CategoryName(t), t.Note, t.Amount);
+    public static ExpenseRow ToExpenseRow(Transaction t) => new(t.Date, MajorCategoryName(t), CategoryName(t), t.Note, t.Amount);
 
     internal static string MajorCategoryName(Transaction t) => t.MajorCategory ?? CategoryName(t);
 

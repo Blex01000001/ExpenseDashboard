@@ -90,6 +90,43 @@ public class ExpenseListTests
         Assert.Equal(expectedDays, result.Select(r => r.Date.Day));
     }
 
+    [Theory]
+    [InlineData(null, null, new[] { 1, 2, 3 })]
+    [InlineData(2, null, new[] { 2, 3 })]
+    [InlineData(null, 2, new[] { 1, 2 })]
+    [InlineData(2, 2, new[] { 2 })]
+    [InlineData(3, 1, new int[0])]
+    public void Filters_by_period_including_both_ends(int? from, int? to, int[] expectedDays)
+    {
+        var filter = ExpenseFilter.All with
+        {
+            From = from is { } f ? new DateOnly(2025, 3, f) : null,
+            To = to is { } t ? new DateOnly(2025, 3, t) : null,
+        };
+
+        var result = ExpenseList.Apply([Row(1, 1m, "A", "a"), Row(2, 1m, "A", "a"), Row(3, 1m, "A", "a")], ExpenseSort.DateAscending, filter);
+
+        Assert.Equal(expectedDays, result.Select(r => r.Date.Day));
+    }
+
+    [Fact]
+    public void Filters_by_account()
+    {
+        ExpenseRow[] rows = [Row(1, 1m, "A", "a") with { Account = "現金" }, Row(2, 1m, "A", "a") with { Account = "信用卡" }];
+
+        var row = Assert.Single(ExpenseList.Apply(rows, ExpenseSort.DateAscending, ExpenseFilter.All with { Account = "信用卡" }));
+
+        Assert.Equal(2, row.Date.Day);
+    }
+
+    [Fact]
+    public void Category_groups_are_ordered_by_amount()
+    {
+        var groups = ExpenseList.CategoryGroups([Row(1, 10m, "A", "a1"), Row(1, 20m, "A", "a2"), Row(1, 100m, "B", "b")]);
+
+        Assert.Equal(["B:b", "A:a2,a1"], groups.Select(g => $"{g.Name}:{string.Join(",", g.Categories)}"));
+    }
+
     [Fact]
     public void All_conditions_must_match()
     {

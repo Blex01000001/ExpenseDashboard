@@ -1,0 +1,18 @@
+/* 交易明細頁（篩選列在 app.css，表格在 ExpenseTable）。 */
+
+.date-range {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.list-total {
+    margin: 0 0 0.5rem;
+    color: var(--text-secondary);
+}
+
+.show-more {
+    display: block;
+    margin: 0.75rem auto 0;
+}

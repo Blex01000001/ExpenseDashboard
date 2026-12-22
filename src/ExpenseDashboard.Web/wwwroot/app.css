@@ -246,6 +246,32 @@ button {
         border-radius: 2px;
     }
 
+/* 支出列表上方的標題、小計與篩選列（每月儀表板、交易明細頁共用）。 */
+.list-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+}
+
+.list-total {
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.list-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+    .list-controls > select, .list-controls > input {
+        min-width: 0;
+        max-width: 100%;
+    }
+
 .table-note {
     margin: 0.5rem 0 0;
     font-size: 0.75rem;

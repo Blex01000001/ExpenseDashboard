@@ -1,0 +1,85 @@
+@using ExpenseDashboard.Domain.Reports
+@*
+    類別篩選選單（每月儀表板與交易明細頁共用）。每個大類別一組：先列「全部大類別」再列各類別；
+    底下只有一個類別時只列一個選項（篩整個大類別）。順序見 ExpenseList.CategoryGroups。
+    選項的值是 filters 的索引（0 = 全部），避免類別名稱含分隔字元。
+*@
+
+<select value="@SelectedIndex" @onchange="OnChanged" aria-label="類別篩選">
+    <option value="0">全部類別</option>
+    @foreach (var group in groups)
+    {
+        if (group.Options.Count == 1)
+        {
+            <option value="@group.Options[0].Index">@group.Options[0].Label</option>
+        }
+        else
+        {
+            <optgroup label="@group.Name">
+                @foreach (var option in group.Options)
+                {
+                    <option value="@option.Index">@option.Label</option>
+                }
+            </optgroup>
+        }
+    }
+</select>
+
+@code {
+    /// <summary>選單列出這些支出裡出現的類別；換成另一份清單時重建選項。</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<ExpenseRow> Rows { get; set; } = [];
+    /// <summary>目前的篩選；只看大類別與類別。</summary>
+    [Parameter, EditorRequired] public ExpenseFilter Value { get; set; } = ExpenseFilter.All;
+    [Parameter] public EventCallback<ExpenseFilter> ValueChanged { get; set; }
+
+    private sealed record Option(int Index, string Label);
+    private sealed record Group(string Name, IReadOnlyList<Option> Options);
+
+    private IReadOnlyList<ExpenseRow>? builtFrom;
+    private List<ExpenseFilter> filters = [ExpenseFilter.All];
+    private List<Group> groups = [];
+
+    private int SelectedIndex
+    {
+        get
+        {
+            var index = filters.IndexOf(new ExpenseFilter(Value.MajorCategory, Value.Category));
+            // 大類別底下只有一個類別時，選單只有「整個大類別」這個選項。
+            return Math.Max(0, index >= 0 ? index : filters.IndexOf(new ExpenseFilter(Value.MajorCategory, null)));
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(builtFrom, Rows))
+        {
+            return;
+        }
+
+        builtFrom = Rows;
+        filters = [ExpenseFilter.All];
+        groups = [];
+        foreach (var major in ExpenseList.CategoryGroups(Rows))
+        {
+            var options = new List<Option>();
+            void Add(string? category, string label)
+            {
+                filters.Add(new ExpenseFilter(major.Name, category));
+                options.Add(new Option(filters.Count - 1, label));
+            }
+
+            Add(null, major.Categories.Count > 1 ? $"全部{major.Name}" : major.Name);
+            if (major.Categories.Count > 1)
+            {
+                foreach (var category in major.Categories)
+                {
+                    Add(category, category);
+                }
+            }
+            groups.Add(new Group(major.Name, options));
+        }
+    }
+
+    private Task OnChanged(ChangeEventArgs e) => ValueChanged.InvokeAsync(
+        int.TryParse(e.Value?.ToString(), out var index) && index >= 0 && index < filters.Count ? filters[index] : ExpenseFilter.All);
+}

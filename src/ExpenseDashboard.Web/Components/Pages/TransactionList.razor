@@ -1,0 +1,193 @@
+@page "/transactions"
+@using System.Globalization
+@using ExpenseDashboard.Domain.Reports
+@using ExpenseDashboard.Web.Dashboard
+@inject DashboardService Dashboard
+@*
+    交易明細頁：跨月份查單筆支出。期間（全部／某一年／自訂起訖日）、類別、帳戶、關鍵字同時生效，
+    顯示篩選後的筆數與合計。一次載入該貨幣的全部支出，篩選在記憶體做；畫面先列 PageSize 筆，按「顯示更多」再加。
+    貨幣選單只在資料有多種貨幣時出現。
+*@
+
+<PageTitle>交易明細</PageTitle>
+
+<div class="page-header">
+    <h1>交易明細</h1>
+    @if (options is { Currencies.Count: > 1 })
+    {
+        <select value="@currency" @onchange="OnCurrencyChanged" aria-label="貨幣">
+            @foreach (var c in options.Currencies)
+            {
+                <option value="@c">@c</option>
+            }
+        </select>
+    }
+</div>
+
+@if (options is null || rows is null)
+{
+    <p>載入中…</p>
+}
+else if (options.Years.Count == 0)
+{
+    <p>尚無資料，請先<a href="import">匯入「天天記帳」CSV</a>。</p>
+}
+else
+{
+    <section class="card" aria-label="交易明細">
+        <div class="list-controls">
+            @* 不綁 value：輸入中若由伺服器寫回，會打斷中文輸入法組字。清除時用 @key 重建。 *@
+            <input @key="searchVersion" type="search" @oninput="OnSearchInput" placeholder="搜尋備註或類別" aria-label="搜尋備註或類別" />
+            <select value="@period" @onchange="OnPeriodChanged" aria-label="期間">
+                <option value="@AllPeriods">全部期間</option>
+                @foreach (var year in rows.Select(r => r.Date.Year).Distinct().OrderDescending())
+                {
+                    <option value="@YearValue(year)">@year 年</option>
+                }
+                <option value="@CustomPeriod">自訂期間</option>
+            </select>
+            @if (period == CustomPeriod)
+            {
+                <span class="date-range">
+                    <input type="date" value="@DateValue(filter.From)" @onchange="e => ChangeFilter(filter with { From = ParseDate(e) })" aria-label="開始日期" />
+                    –
+                    <input type="date" value="@DateValue(filter.To)" @onchange="e => ChangeFilter(filter with { To = ParseDate(e) })" aria-label="結束日期" />
+                </span>
+            }
+            <CategorySelect Rows="rows" Value="filter"
+                            ValueChanged="v => ChangeFilter(filter with { MajorCategory = v.MajorCategory, Category = v.Category })" />
+            <select value="@accountIndex" @onchange="OnAccountChanged" aria-label="帳戶篩選">
+                <option value="0">全部帳戶</option>
+                @for (var i = 0; i < accounts.Count; i++)
+                {
+                    <option value="@(i + 1)">@(accounts[i].Length > 0 ? accounts[i] : "（空）")</option>
+                }
+            </select>
+            <select value="@sort" @onchange="OnSortChanged" aria-label="排序">
+                <option value="@ExpenseSort.DateDescending">日期（新→舊）</option>
+                <option value="@ExpenseSort.DateAscending">日期（舊→新）</option>
+                <option value="@ExpenseSort.AmountDescending">金額（高→低）</option>
+                <option value="@ExpenseSort.AmountAscending">金額（低→高）</option>
+            </select>
+            @if (HasFilter)
+            {
+                <button type="button" @onclick="ClearFilters">清除篩選</button>
+            }
+        </div>
+        <p class="list-total" role="status">@Display.Count(shown.Count) 筆・合計 @Display.Amount(shown.Sum(r => r.Amount), currency)</p>
+        @if (shown.Count > 0)
+        {
+            <ExpenseTable Rows="shown.Take(visibleCount).ToList()" Currency="@currency" CssClass="all-transactions" ShowAccount="true" />
+            @if (shown.Count > visibleCount)
+            {
+                <button type="button" class="show-more" @onclick="() => visibleCount += PageSize">
+                    顯示更多（還有 @Display.Count(shown.Count - visibleCount) 筆）
+                </button>
+            }
+        }
+        else
+        {
+            <p class="muted">@(filter.From > filter.To ? "開始日期晚於結束日期，請調整期間。" : "沒有符合條件的支出。")</p>
+        }
+    </section>
+}
+
+@code {
+    private const int PageSize = 100;
+    private const string AllPeriods = "all";
+    private const string CustomPeriod = "custom";
+
+    private DashboardOptions? options;
+    private string currency = DashboardService.DefaultCurrency;
+    private IReadOnlyList<ExpenseRow>? rows;
+    private IReadOnlyList<string> accounts = [];
+
+    private ExpenseFilter filter = ExpenseFilter.All;
+    private ExpenseSort sort = ExpenseSort.DateDescending;
+    private string period = AllPeriods;
+    private int accountIndex;   // accounts 的索引 + 1；0 = 全部帳戶
+    private int searchVersion;
+
+    // 套用篩選與排序後的結果；只在條件改變時重算，按「顯示更多」不用再篩一次。
+    private IReadOnlyList<ExpenseRow> shown = [];
+    private int visibleCount = PageSize;
+
+    private bool HasFilter => period != AllPeriods || accountIndex != 0 || filter.MajorCategory is not null
+        || !string.IsNullOrWhiteSpace(filter.Keyword);
+
+    protected override async Task OnInitializedAsync()
+    {
+        options = await Dashboard.GetOptionsAsync();
+        currency = options.DefaultFilter()?.Currency ?? currency;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        rows = await Dashboard.LoadExpensesAsync(currency);
+        accounts = rows.GroupBy(r => r.Account ?? string.Empty).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
+        ClearFilters();
+    }
+
+    private Task OnCurrencyChanged(ChangeEventArgs e)
+    {
+        currency = e.Value?.ToString() ?? currency;
+        return LoadAsync();
+    }
+
+    private void ChangeFilter(ExpenseFilter value)
+    {
+        filter = value;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        shown = ExpenseList.Apply(rows ?? [], sort, filter);
+        visibleCount = PageSize;
+    }
+
+    private void ClearFilters()
+    {
+        period = AllPeriods;
+        accountIndex = 0;
+        searchVersion++;
+        ChangeFilter(ExpenseFilter.All);
+    }
+
+    private void OnSearchInput(ChangeEventArgs e) => ChangeFilter(filter with { Keyword = e.Value?.ToString() });
+
+    /// <summary>選「自訂期間」時沿用目前的起訖日（例如先選 2025 年再縮小範圍）。</summary>
+    private void OnPeriodChanged(ChangeEventArgs e)
+    {
+        period = e.Value?.ToString() ?? AllPeriods;
+        if (int.TryParse(period, NumberStyles.None, CultureInfo.InvariantCulture, out var year))
+        {
+            ChangeFilter(filter with { From = new DateOnly(year, 1, 1), To = new DateOnly(year, 12, 31) });
+        }
+        else if (period != CustomPeriod)
+        {
+            ChangeFilter(filter with { From = null, To = null });
+        }
+    }
+
+    private void OnAccountChanged(ChangeEventArgs e)
+    {
+        accountIndex = int.TryParse(e.Value?.ToString(), out var index) && index > 0 && index <= accounts.Count ? index : 0;
+        ChangeFilter(filter with { Account = accountIndex == 0 ? null : accounts[accountIndex - 1] });
+    }
+
+    private void OnSortChanged(ChangeEventArgs e)
+    {
+        sort = Enum.TryParse<ExpenseSort>(e.Value?.ToString(), out var value) ? value : ExpenseSort.DateDescending;
+        Refresh();
+    }
+
+    private static string YearValue(int year) => year.ToString(CultureInfo.InvariantCulture);
+
+    private static string? DateValue(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>清空日期 = 那一端不限。</summary>
+    private static DateOnly? ParseDate(ChangeEventArgs e) =>
+        DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+}
