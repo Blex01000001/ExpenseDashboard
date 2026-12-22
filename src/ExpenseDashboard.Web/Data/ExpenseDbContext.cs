@@ -10,6 +10,8 @@ public class ExpenseDbContext(DbContextOptions<ExpenseDbContext> options) : DbCo
 
     public DbSet<KeywordRule> KeywordRules => Set<KeywordRule>();
 
+    public DbSet<CategoryMapping> CategoryMappings => Set<CategoryMapping>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Transaction>(entity =>
@@ -30,6 +32,13 @@ public class ExpenseDbContext(DbContextOptions<ExpenseDbContext> options) : DbCo
         {
             entity.HasIndex(r => r.Name).IsUnique();
             entity.Property(r => r.Name).HasMaxLength(KeywordRule.MaxNameLength);
+        });
+
+        modelBuilder.Entity<CategoryMapping>(entity =>
+        {
+            entity.HasIndex(m => m.Category).IsUnique();
+            entity.Property(m => m.Category).HasMaxLength(CategoryMapping.MaxNameLength);
+            entity.Property(m => m.MajorCategory).HasMaxLength(CategoryMapping.MaxNameLength);
         });
     }
 }

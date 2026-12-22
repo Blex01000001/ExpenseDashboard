@@ -13,6 +13,7 @@
 | `src/ExpenseDashboard.Domain/Reports/ExpenseList.cs` | 每月儀表板「全部支出」的排序（`ExpenseSort`）與類別／日期／關鍵字篩選（`ExpenseFilter`） | 新排序／篩選方式 |
 | `src/ExpenseDashboard.Domain/Reports/TagCalculator.cs` | 標籤拆分與彙總 | 標籤規則 |
 | `src/ExpenseDashboard.Domain/Rules/KeywordRule.cs` | 備註關鍵字比對（字邊界、`*`、全形半形、排除關鍵字） | 比對規則 |
+| `src/ExpenseDashboard.Domain/Rules/CategoryMapping.cs`、`src/ExpenseDashboard.Web/Categories/CategoryMappingService.cs` | 「類別 → 大類別」對應：套用（`Apply`）、讀取與設定 | 歸組規則 |
 | `src/ExpenseDashboard.Web/Import/TransactionImporter.cs` | upsert、改動明細、同步刪除（`FindMissingAsync`／`GroupMissing`／`DeleteAsync`） | 匯入規則 |
 | `src/ExpenseDashboard.Web/Dashboard/DashboardService.cs` | 撈資料（含前一整年）→ `DashboardCalculator`；`LoadMonthAsync` 給每月儀表板 | 新增儀表板資料 |
 | `src/ExpenseDashboard.Web/Rules/KeywordRuleService.cs`、`Tags/TagService.cs` | 關鍵字規則 CRUD／符合紀錄；標籤彙總 | — |
@@ -21,10 +22,10 @@
 | `Components/Pages/Home.razor` | 儀表板版面（`?year=&currency=` 可指定初始篩選） | 版面調整 |
 | `Components/Pages/MonthDashboard.razor`、`MonthDailyChart.razor`(+`.js`) | 每月儀表板 `/month/{年}/{月}?currency=`（月卡片整張可點進入）：摘要、每日花費圖、大類別分布、單筆最高支出、全部支出（排序＋搜尋＋日期／類別篩選；點圖上某一天或類別會直接篩過去） | 版面由實作者決定，使用者可再調整 |
 | `Components/Pages/MonthlyTrendCard.razor`、`MonthCard.razor`、`ChangeBadge.razor`；`Components/ChartTheme.cs` | 每月花費圖、月卡片、▲▼ 增減；圖表色票與格式化 | 圖表 |
-| `Components/Pages/Import.razor`、`KeywordRules.razor`、`Tags.razor`；`YearCurrencyFilter.razor` | 匯入頁、`/keywords`、`/tags`；標題列年度／貨幣選單（儀表板與標籤頁共用） | — |
+| `Components/Pages/Import.razor`、`KeywordRules.razor`、`Categories.razor`、`Tags.razor`；`YearCurrencyFilter.razor` | 匯入頁、`/keywords`、`/categories`、`/tags`；標題列年度／貨幣選單（儀表板與標籤頁共用） | — |
 | `Components/Layout/MainLayout.razor`(+`.css`) | 左上懸浮導覽、錯誤提示列、`main` 讓位 | 新頁面要加導覽按鈕 |
 | `src/ExpenseDashboard.Web/wwwroot/app.css`；`Components/**/X.razor.css` | 全站：token（`:root`）、基本元素、卡片、按鈕、三頁共用的規則／明細表格；元件專屬樣式放各自的 scoped CSS | 樣式子元件要用 `::deep` |
-| `tests/ExpenseDashboard.Tests/` | `Import/`、`Reports/`、`Rules/`、`Tags/`、`Dashboard/`：單元＋SQLite；`Components/`：bUnit | 每個改動都要補 |
+| `tests/ExpenseDashboard.Tests/` | `Import/`、`Reports/`、`Rules/`、`Categories/`、`Tags/`、`Dashboard/`：單元＋SQLite；`Components/`：bUnit | 每個改動都要補 |
 | `tests/.../Data/SqliteTestDatabase.cs`、`FixedTimeProvider.cs`、`TestTransactions.cs`、`Components/ComponentTestContext.cs` | 測試用 DB、固定「今天」、測試交易（只指定在意的欄位）、bUnit 共用環境 | 新欄位加預設值 |
 | `tests/.../TestData/sample-export*.csv` | 新舊兩版匯出格式範例（虛構） | 新格式加一份 |
 | `src/ExpenseDashboard.Web/wwwroot/favicon.svg`（+`favicon.png`、`apple-touch-icon.png`） | 頁籤圖示，在 `Components/App.razor` 引用 | 改 SVG 後用 Playwright 重新轉出 32／180 px PNG |
@@ -50,7 +51,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
   ```
 - 改畫面：除了 bUnit，還要跑截圖檢查（桌面 1280、手機 375，不可出現水平捲動）；ApexCharts 在 bUnit 中是 stub，圖形只能靠截圖驗證。
   ```bash
-  node scripts/check-ui.cjs              # 暫存 DB + 虛構資料，4 頁 × 2 尺寸截圖到 artifacts/ui/，檢查水平捲動與瀏覽器錯誤，約 30 秒
+  node scripts/check-ui.cjs              # 暫存 DB + 虛構資料，各頁 × 2 尺寸截圖到 artifacts/ui/，檢查水平捲動與瀏覽器錯誤，約 30 秒
   node scripts/check-ui.cjs --readme     # 另外更新 README 截圖 docs/images/dashboard.png
   python3 scripts/demo-data.py out.csv   # 只產生虛構匯出檔（固定種子）
   ```
@@ -75,7 +76,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 - **篩選改變用 `@key` 重建圖表**，不用 `UpdateSeriesAsync`。
 - **畫面上的金額／筆數／百分比／日期一律用 `Components/Display.cs`**（InvariantCulture；百分比不用 `"P0"`，伺服器文化會在數字和 % 之間插空白）。類別不能叫 `Format`：和 `ApexCharts.Format` 撞名。
 - **只看支出**：使用者沒有收入；解析器仍接受「收」，但所有彙總忽略收入。
-- **沒有大類別的類別直接當大類別**（不併成「未分類」）：使用者指定。
+- **沒有大類別的類別直接當大類別**（不併成「未分類」）：使用者指定。可在 `/categories` 手動歸組；**對應只在統計時套用（`DashboardService`），不寫回交易**，否則下次匯入會被覆寫。CSV 已有大類別的不受影響。
 - **甜甜圈只列年度前 5 名大類別、其餘併「其他」**：讓每張月卡片同一大類別同色。
 - **關鍵字規則與標籤只進折線／彙總頁，不進甜甜圈**：一筆會同時算進多個項目，加總不等於總額。
 - **匯入覆寫規則**：「上次更新」較新、或相同但內容不同 → 覆寫；較舊 → 不動（防舊檔蓋新資料）。使用者已實測 App 改紀錄（含改類別）會更新該時間。
@@ -101,7 +102,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 
 | 項目 | 位置 | 失敗時 |
 |---|---|---|
-| 交易、關鍵字規則 | `src/ExpenseDashboard.Web/App_Data/expenses.db`（`ConnectionStrings:Expenses`），`.gitignore` 排除 | 啟動自動 migrate |
+| 交易、關鍵字規則、類別歸組 | `src/ExpenseDashboard.Web/App_Data/expenses.db`（`ConnectionStrings:Expenses`），`.gitignore` 排除 | 啟動自動 migrate |
 | 折線項目選擇 | 瀏覽器 `localStorage` `expense-dashboard.trend-items` | 讀寫失敗 → 預設項目 |
 
 - **不要把真實匯出檔 commit 進 repo**；測試資料一律虛構。

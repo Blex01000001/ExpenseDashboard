@@ -1,0 +1,17 @@
+/* 類別歸組頁（表格共用樣式在 app.css）。 */
+
+.category-row input {
+    width: 100%;
+    max-width: 16rem;
+}
+
+.rule-table th.num {
+    text-align: right;
+}
+
+.save-status {
+    min-height: 1.5em;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}

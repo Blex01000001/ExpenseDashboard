@@ -27,6 +27,7 @@ const pages = [
   { name: 'dashboard', path: '/', ready: '.month-card .apexcharts-svg' },
   { name: 'import', path: '/import', ready: 'input[type=file]' },
   { name: 'keywords', path: '/keywords', ready: '.rule-row' },
+  { name: 'categories', path: '/categories', ready: '.category-row' },
   { name: 'tags', path: '/tags', ready: '.rule-row' },
 ];
 // 每月儀表板：路徑要用資料裡的月份（demo 資料到「今天往前 3 天」），執行時由 monthPage() 補上。
@@ -81,6 +82,20 @@ async function main() {
     await page.fill('.rule-form textarea', '聚餐\n威秀');
     await page.click('.rule-form .btn-primary');
     await page.waitForSelector('.rule-row');
+
+    // 類別歸組：設定後重新載入仍在，清空後恢復（不影響之後的截圖）。
+    const firstMapping = page.locator('.category-row input').first();
+    for (const value of ['休閒', '']) {
+      await page.goto(`${baseUrl}/categories`);
+      await page.waitForTimeout(1500);
+      await firstMapping.fill(value);
+      await firstMapping.press('Tab');
+      await page.locator('.save-status', { hasText: '已儲存' }).waitFor({ timeout: 5000 });
+      await page.reload();
+      await firstMapping.waitFor();
+      const saved = await firstMapping.inputValue();
+      if (saved !== value) problems.push(`類別歸組存成「${saved}」，應為「${value}」`);
+    }
 
     // 頁籤圖示：每個 <link rel=icon|apple-touch-icon> 都要載得到。
     await page.goto(baseUrl);
