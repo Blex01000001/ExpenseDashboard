@@ -83,6 +83,106 @@ public class MonthDashboardTests : ComponentTestContext
     }
 
     [Fact]
+    public async Task Search_and_day_filter_combine_and_can_be_cleared()
+    {
+        await SeedForFilteringAsync();
+        var cut = RenderMonth(2026, 10);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".all-expenses")));
+        Assert.Empty(ClearButtons(cut));
+
+        cut.Find("input[type=search]").Input("BOB");
+        Assert.Equal("2 筆・320 TWD", cut.Find(".list-total").TextContent);
+
+        Assert.Equal(["全部日期", "10/2", "10/5", "10/9"], cut.FindAll("select[aria-label=日期篩選] option").Select(o => o.TextContent));
+        cut.Find("select[aria-label=日期篩選]").Change("9");
+        Assert.Equal("1 筆・20 TWD", cut.Find(".list-total").TextContent);
+
+        cut.Find("input[type=search]").Input("沒有這個");
+        Assert.Contains("沒有符合條件的支出", cut.Markup);
+        Assert.Empty(cut.FindAll(".all-expenses"));
+
+        Assert.Single(ClearButtons(cut)).Click();
+        Assert.Equal("4 筆・470 TWD", cut.Find(".list-total").TextContent);
+        Assert.Equal("0", cut.Find("select[aria-label=日期篩選]").GetAttribute("value"));
+        Assert.Empty(ClearButtons(cut));
+    }
+
+    [Fact]
+    public async Task Clicking_a_day_shows_only_that_day_and_replaces_other_filters()
+    {
+        await SeedForFilteringAsync();
+        var cut = RenderMonth(2026, 10);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".all-expenses")));
+        cut.Find("input[type=search]").Input("Bob");
+
+        // 位置換算在瀏覽器端，這裡指定回傳的索引（0 起算）；真的點圖由 scripts/check-ui.cjs 驗證。
+        var dayIndexAt = JSInterop.SetupModule("./Components/Pages/MonthDailyChart.razor.js").Setup<int>("dayIndexAt", _ => true);
+        void ClickChart(int dayIndex)
+        {
+            dayIndexAt.SetResult(dayIndex);
+            cut.Find(".daily-chart > div").Click();
+        }
+
+        ClickChart(4);
+        Assert.Equal("2 筆・150 TWD", cut.Find(".list-total").TextContent);
+        Assert.Equal("5", cut.Find("select[aria-label=日期篩選]").GetAttribute("value"));
+
+        // 沒有支出的日子、圖例等沒有對應日期的地方不動作。
+        ClickChart(5);
+        ClickChart(-1);
+        Assert.Equal("2 筆・150 TWD", cut.Find(".list-total").TextContent);
+
+        // 最高花費日。
+        cut.Find(".year-card .link-button").Click();
+        Assert.Equal("1 筆・300 TWD", cut.Find(".list-total").TextContent);
+    }
+
+    [Fact]
+    public async Task Clicking_a_category_filters_the_expense_list()
+    {
+        await SeedForFilteringAsync();
+        var cut = RenderMonth(2026, 10);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".all-expenses")));
+
+        void ClickCategory(string text) =>
+            cut.FindAll(".breakdown .link-button").First(b => b.TextContent == text).Click();
+
+        ClickCategory("晚餐");
+        Assert.Equal("2 筆・320 TWD", cut.Find(".list-total").TextContent);
+        ClickCategory("查看全部Diet支出");
+        Assert.Equal("3 筆・420 TWD", cut.Find(".list-total").TextContent);
+        // 只有一個類別的大類別。
+        ClickCategory("運動");
+        Assert.Equal("1 筆・50 TWD", cut.Find(".list-total").TextContent);
+        Assert.Single(cut.FindAll(".breakdown-all"));
+    }
+
+    [Fact]
+    public async Task Changing_month_resets_the_filters()
+    {
+        await SeedForFilteringAsync();
+        await SeedAsync(Expense(new DateOnly(2026, 9, 1), 10m));
+        var cut = RenderMonth(2026, 10);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".all-expenses")));
+        cut.Find("input[type=search]").Input("Bob");
+        cut.Find("select[aria-label=日期篩選]").Change("9");
+
+        cut.Render(p => p.Add(c => c.Month, 9));
+
+        cut.WaitForAssertion(() => Assert.Equal("1 筆・10 TWD", cut.Find(".list-total").TextContent));
+        Assert.Empty(ClearButtons(cut));
+    }
+
+    private Task SeedForFilteringAsync() => SeedAsync(
+        Expense(new DateOnly(2026, 10, 2), 300m, category: "晚餐", note: "和 Bob 聚餐"),
+        Expense(new DateOnly(2026, 10, 5), 100m, category: "午餐"),
+        Expense(new DateOnly(2026, 10, 5), 50m, category: "運動", majorCategory: null),
+        Expense(new DateOnly(2026, 10, 9), 20m, category: "晚餐", note: "bob 請客"));
+
+    private static IEnumerable<AngleSharp.Dom.IElement> ClearButtons(IRenderedComponent<MonthDashboard> cut) =>
+        cut.FindAll(".list-controls button").Where(b => b.TextContent == "清除篩選");
+
+    [Fact]
     public async Task Navigation_links_exist_only_toward_months_with_data()
     {
         await SeedAsync(Expense(new DateOnly(2026, 3, 1), 10m), Expense(new DateOnly(2026, 5, 1), 10m));

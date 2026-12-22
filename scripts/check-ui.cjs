@@ -122,6 +122,48 @@ async function main() {
       problems.push(`點月卡片的甜甜圈後沒有進入每月儀表板（目前網址 ${page.url()}）`);
     }
 
+    // 每月儀表板：點每日花費圖的某一天（長條上方的空白處也算）、日期標籤、類別，「全部支出」要跟著篩選並捲到畫面內。
+    if (year) {
+      await page.goto(baseUrl + monthPage(year, month).path);
+      await page.waitForSelector('.daily-chart .apexcharts-bar-area');
+      await page.waitForTimeout(1500);
+      const dayFilter = page.locator('select[aria-label=日期篩選]');
+      const listTotal = page.locator('.list-total');
+      const expectFiltered = async (what, action) => {
+        const clear = page.getByRole('button', { name: '清除篩選' });
+        if (await clear.count()) await clear.click();
+        await clear.waitFor({ state: 'detached' });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const before = await listTotal.textContent();
+        await action();
+        try {
+          await clear.waitFor({ timeout: 3000 });
+          await page.waitForFunction(() => {
+            const top = document.getElementById('all-expenses').getBoundingClientRect().top;
+            return top >= -1 && top < innerHeight;
+          }, null, { timeout: 3000 });
+          console.log(`✓ ${what}：${before} → ${await listTotal.textContent()}（日期 ${await dayFilter.inputValue()}）`);
+        } catch {
+          problems.push(`${what}後「全部支出」沒有篩選或沒有捲到畫面內`);
+        }
+      };
+      // 第一天與最後一天都點，才抓得到位置換算的偏差；點長條上方的空白處與日期標籤都要有效。
+      const days = await dayFilter.locator('option').evaluateAll(os => os.map(o => Number(o.value)).filter(v => v > 0));
+      const daysInMonth = new Date(Number(year), Number(month), 0).getDate();
+      const plot = page.locator('.daily-chart .apexcharts-grid').first();
+      for (const [day, where] of [[days[0], '空白處'], [days.at(-1), '空白處'], [days.at(-1), '日期標籤']]) {
+        await expectFiltered(`點每日花費圖 ${day} 日的${where}`, async () => {
+          const box = await plot.boundingBox();
+          await page.mouse.click(box.x + box.width * (day - 0.5) / daysInMonth, where === '空白處' ? box.y + 20 : box.y + box.height + 12);
+        });
+        if (await dayFilter.inputValue() !== String(day)) {
+          problems.push(`點每日花費圖的 ${day} 日，篩到的是 ${await dayFilter.inputValue()} 日`);
+        }
+      }
+      await page.locator('.breakdown > summary').first().click();
+      await expectFiltered('點類別', () => page.locator('.breakdown[open] .link-button').first().click());
+    }
+
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       for (const target of allPages) {

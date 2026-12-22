@@ -1,10 +1,15 @@
 @using ExpenseDashboard.Domain.Reports
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @*
     每月儀表板的「每日花費」圖：長條＝每天花費（左軸），折線＝本月累計與上月同一天的累計（右軸，兩條共用）。
     上月累計當「步調對照」：本月線在它之上代表比上個月花得快。上月沒有支出時不畫那條線。
     進行中的月份，今天之後的日子是空的（本月累計線停在今天）。
+    點圖上某一天（不必點中長條）或下方的日期標籤 → OnDaySelected(日)；位置換算在 MonthDailyChart.razor.js。
+    父元件更新篩選時圖不重畫：只有 Detail 換了才重新 render。
 *@
 
+<div @ref="container" @onclick="OnClickAsync">
 <ApexChart @key="ChartKey" TItem="DailyPoint" Options="CreateOptions()" Height="320">
     <ApexPointSeries TItem="DailyPoint" Items="DailyPoints" Name="@DailySeriesName" SeriesType="SeriesType.Bar"
                      XValue="@(p => p.Label)" YValue="@(p => p.Value)" />
@@ -16,6 +21,7 @@
                          XValue="@(p => p.Label)" YValue="@(p => p.Value)" />
     }
 </ApexChart>
+</div>
 
 @code {
     public sealed record DailyPoint(string Label, decimal? Value);
@@ -25,6 +31,51 @@
     private const string PreviousSeriesName = "上月累計";
 
     [Parameter, EditorRequired] public MonthDetail Detail { get; set; } = default!;
+
+    /// <summary>使用者點了某一天（1 日起算）。</summary>
+    [Parameter] public EventCallback<int> OnDaySelected { get; set; }
+
+    private MonthDetail? renderedDetail;
+    private ElementReference container;
+    private IJSObjectReference? module;
+
+    protected override bool ShouldRender()
+    {
+        if (ReferenceEquals(renderedDetail, Detail))
+        {
+            return false;
+        }
+        renderedDetail = Detail;
+        return true;
+    }
+
+    protected override void OnInitialized() => renderedDetail = Detail;
+
+    private async Task OnClickAsync(MouseEventArgs e)
+    {
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/MonthDailyChart.razor.js");
+        var index = await module.InvokeAsync<int>("dayIndexAt", container, e.ClientX, e.ClientY, Detail.Days.Count);
+        if (index >= 0 && index < Detail.Days.Count)
+        {
+            await OnDaySelected.InvokeAsync(Detail.Days[index].Day);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null)
+        {
+            return;
+        }
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // 使用者關掉頁面時連線已中斷，瀏覽器會自己釋放。
+        }
+    }
 
     private bool HasPrevious => Detail.PreviousTotal > 0;
 

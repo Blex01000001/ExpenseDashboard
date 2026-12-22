@@ -3,11 +3,14 @@
 @using ExpenseDashboard.Web.Dashboard
 @inject DashboardService Dashboard
 @inject TimeProvider Clock
+@inject IJSRuntime JS
 @*
     每月儀表板（從儀表板的月卡片進入）。網址 /month/{年}/{月}?currency=TWD。版面由上而下（由實作者決定，使用者之後可調整）：
     標題列（返回儀表板、年月、上／下個月）→ 月摘要卡（總額、較上月、較去年同月、日均、筆數、最高花費日）
     → 每日花費圖（每日長條＋本月／上月累計線）→ 大類別分布（點開看各類別）→ 單筆最高支出前 10
-    → 全部支出（可依日期／金額排序、依大類別或類別篩選，顯示篩選後的筆數與小計）。
+    → 全部支出（可依日期／金額排序、搜尋備註、依日期與大類別或類別篩選，顯示篩選後的筆數與小計）。
+    點每日花費圖的某一天、最高花費日或大類別裡的類別，會把「全部支出」換成只篩那一項並捲過去，讓小計等於剛才點的數字；
+    「全部支出」自己的選單與搜尋框則是同時生效。
     大類別顏色與儀表板月卡片一致（年度前 5 名固定色，其餘灰）。上／下個月只在資料範圍內可按。
 *@
 
@@ -97,15 +100,19 @@ else
             {
                 <div>
                     <dt>最高花費日</dt>
-                    <dd>@detail.Month/@peak.Day・@FormatAmount(peak.Amount ?? 0)</dd>
+                    <dd>
+                        <button type="button" class="link-button" title="查看這一天的支出"
+                                @onclick="() => ShowDay(peak.Day)">@detail.Month/@peak.Day・@FormatAmount(peak.Amount ?? 0)</button>
+                    </dd>
                 </div>
             }
         </dl>
     </section>
 
-    <section class="card" aria-label="每日花費">
+    <section class="card daily-chart" aria-label="每日花費">
         <h2>每日花費</h2>
-        <MonthDailyChart Detail="detail" />
+        <MonthDailyChart Detail="detail" OnDaySelected="ShowDay" />
+        <p class="muted chart-hint">點某一天可查看當天的支出。</p>
     </section>
 
     <section class="card" aria-label="大類別分布">
@@ -128,11 +135,17 @@ else
                     @foreach (var category in major.Categories)
                     {
                         <li>
-                            <span>@category.Name</span>
+                            <span><button type="button" class="link-button" title="查看這個類別的支出"
+                                          @onclick="() => ShowCategory(major.Name, category.Name)">@category.Name</button></span>
                             <span class="breakdown-amount">@FormatAmount(category.Amount)・@Display.Percent(category.Share, 1)</span>
                         </li>
                     }
                 </ul>
+                @if (major.Categories.Count > 1)
+                {
+                    <button type="button" class="link-button breakdown-all"
+                            @onclick="() => ShowCategory(major.Name, null)">查看全部@(major.Name)支出</button>
+                }
             </details>
         }
     </section>
@@ -142,13 +155,22 @@ else
         @ExpenseTable(detail.TopExpenses, "top-expenses")
     </section>
 
-    var shown = ExpenseList.Apply(detail.Expenses, sort, FilterAt(filterIndex));
-    <section class="card" aria-label="全部支出">
+    var shown = ExpenseList.Apply(detail.Expenses, sort, CurrentFilter);
+    <section id="@ExpenseListId" class="card" aria-label="全部支出">
         <div class="list-header">
             <h2>全部支出</h2>
             <span class="list-total muted">@Display.Count(shown.Count) 筆・@FormatAmount(shown.Sum(e => e.Amount))</span>
         </div>
         <div class="list-controls">
+            @* 不綁 value：輸入中若由伺服器寫回，會打斷中文輸入法組字。清除時用 @key 重建。 *@
+            <input @key="searchVersion" type="search" @oninput="OnSearchInput" placeholder="搜尋備註或類別" aria-label="搜尋備註或類別" />
+            <select value="@selectedDay" @onchange="OnDayChanged" aria-label="日期篩選">
+                <option value="0">全部日期</option>
+                @foreach (var day in detail.Expenses.Select(e => e.Date.Day).Distinct().Order())
+                {
+                    <option value="@day">@detail.Month/@day</option>
+                }
+            </select>
             <select value="@filterIndex" @onchange="OnFilterChanged" aria-label="類別篩選">
                 <option value="0">全部類別</option>
                 @foreach (var group in filterGroups)
@@ -174,8 +196,19 @@ else
                 <option value="@ExpenseSort.AmountDescending">金額（高→低）</option>
                 <option value="@ExpenseSort.AmountAscending">金額（低→高）</option>
             </select>
+            @if (HasFilter)
+            {
+                <button type="button" @onclick="ClearFilters">清除篩選</button>
+            }
         </div>
-        @ExpenseTable(shown, "all-expenses")
+        @if (shown.Count > 0)
+        {
+            @ExpenseTable(shown, "all-expenses")
+        }
+        else
+        {
+            <p class="muted">沒有符合條件的支出。</p>
+        }
     </section>
 }
 
@@ -190,8 +223,22 @@ else
     // 「全部支出」的排序與篩選；換月份時重設。篩選選單的值是 filters 的索引（0 = 全部），避免類別名稱含分隔字元。
     private ExpenseSort sort = ExpenseSort.DateDescending;
     private int filterIndex;
+    private int selectedDay;   // 0 = 全部日期
+    private string search = string.Empty;
+    private int searchVersion;
+    private bool scrollToList;
     private List<ExpenseFilter> filters = [ExpenseFilter.All];
     private List<FilterGroup> filterGroups = [];
+
+    private const string ExpenseListId = "all-expenses";
+
+    private ExpenseFilter CurrentFilter => FilterAt(filterIndex) with
+    {
+        Date = selectedDay > 0 ? new DateOnly(Year, Month, selectedDay) : null,
+        Keyword = search,
+    };
+
+    private bool HasFilter => filterIndex != 0 || selectedDay != 0 || !string.IsNullOrWhiteSpace(search);
 
     private sealed record FilterOption(int Index, string Label);
     private sealed record FilterGroup(string Name, IReadOnlyList<FilterOption> Options);
@@ -221,7 +268,7 @@ else
 
         loadedKey = key;
         sort = ExpenseSort.DateDescending;
-        filterIndex = 0;
+        ClearFilters();
         data = await Dashboard.LoadMonthAsync(new MonthFilter(Year, Month, Currency));
         BuildFilters(data.Detail);
     }
@@ -253,6 +300,55 @@ else
     }
 
     private ExpenseFilter FilterAt(int index) => index >= 0 && index < filters.Count ? filters[index] : ExpenseFilter.All;
+
+    private void ClearFilters()
+    {
+        filterIndex = 0;
+        selectedDay = 0;
+        search = string.Empty;
+        searchVersion++;
+    }
+
+    private void OnSearchInput(ChangeEventArgs e) => search = e.Value?.ToString() ?? string.Empty;
+
+    private void OnDayChanged(ChangeEventArgs e) =>
+        selectedDay = int.TryParse(e.Value?.ToString(), out var day) ? day : 0;
+
+    /// <summary>「全部支出」只看這一天；沒有支出的日子（含尚未到來）不動作。</summary>
+    private void ShowDay(int day)
+    {
+        if (data?.Detail.Expenses.Any(e => e.Date.Day == day) != true)
+        {
+            return;
+        }
+        ClearFilters();
+        selectedDay = day;
+        scrollToList = true;
+    }
+
+    /// <summary>「全部支出」只看這個類別（<paramref name="category"/> 為 null 時看整個大類別）。</summary>
+    private void ShowCategory(string major, string? category)
+    {
+        ClearFilters();
+        var index = filters.IndexOf(new ExpenseFilter(major, category));
+        // 大類別底下只有一個類別時，選單只有「整個大類別」這個選項。
+        filterIndex = index >= 0 ? index : filters.IndexOf(new ExpenseFilter(major, null));
+        scrollToList = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!scrollToList)
+        {
+            return;
+        }
+        scrollToList = false;
+        await using var list = await JS.InvokeAsync<IJSObjectReference?>("document.getElementById", ExpenseListId);
+        if (list is not null)
+        {
+            await list.InvokeVoidAsync("scrollIntoView", new { behavior = "smooth", block = "start" });
+        }
+    }
 
     private void OnFilterChanged(ChangeEventArgs e) =>
         filterIndex = int.TryParse(e.Value?.ToString(), out var index) ? index : 0;

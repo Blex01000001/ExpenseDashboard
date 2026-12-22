@@ -61,6 +61,44 @@ public class ExpenseListTests
         Assert.Empty(ExpenseList.Apply(rows, ExpenseSort.DateDescending, new ExpenseFilter("不存在", null)));
     }
 
+    [Fact]
+    public void Filters_by_date()
+    {
+        var result = ExpenseList.Apply(Rows, ExpenseSort.DateDescending, ExpenseFilter.All with { Date = new DateOnly(2025, 3, 5) });
+
+        Assert.Equal([200m, 100m, 100m], result.Select(r => r.Amount));
+    }
+
+    [Theory]
+    [InlineData("coffee", new[] { 1, 2 })]   // 備註，不分大小寫
+    [InlineData("  coffee ", new[] { 1, 2 })]
+    [InlineData("晚", new[] { 2, 3 })]        // 備註或類別
+    [InlineData("沒有這個", new int[0])]
+    [InlineData("  ", new[] { 1, 2, 3 })]
+    [InlineData(null, new[] { 1, 2, 3 })]
+    public void Filters_by_keyword_in_note_or_category(string? keyword, int[] expectedDays)
+    {
+        ExpenseRow[] rows =
+        [
+            Row(1, 10m, "Diet", "午餐", "Coffee 與三明治"),
+            Row(2, 10m, "Diet", "午餐", "晚點喝的 COFFEE"),
+            Row(3, 10m, "Diet", "晚餐"),
+        ];
+
+        var result = ExpenseList.Apply(rows, ExpenseSort.DateAscending, ExpenseFilter.All with { Keyword = keyword });
+
+        Assert.Equal(expectedDays, result.Select(r => r.Date.Day));
+    }
+
+    [Fact]
+    public void All_conditions_must_match()
+    {
+        var filter = new ExpenseFilter("Diet", "午餐") { Date = new DateOnly(2025, 3, 5), Keyword = "A" };
+
+        var row = Assert.Single(ExpenseList.Apply(Rows, ExpenseSort.DateDescending, filter));
+        Assert.Equal("a", row.Note);
+    }
+
     private static ExpenseRow Row(int day, decimal amount, string major, string category, string? note = null) =>
         new(new DateOnly(2025, 3, day), major, category, note, amount);
 }
