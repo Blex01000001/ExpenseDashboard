@@ -68,6 +68,38 @@
         margin-top: 0.75rem;
     }
 
+.missing-group {
+    margin-top: 1rem;
+}
+
+.missing-group-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+    .missing-group-title input {
+        margin-top: 0.2rem;
+    }
+
+.missing-group-note {
+    margin: 0.25rem 0 0 1.5rem;
+    font-size: 0.8125rem;
+}
+
+.import-format {
+    margin-top: 0;
+    font-size: 0.875rem;
+}
+
+.unknown-columns {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
 .import-failure {
     color: var(--danger);
 }

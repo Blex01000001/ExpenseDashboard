@@ -242,6 +242,22 @@ public class TransactionImporterTests
     }
 
     [Fact]
+    public void GroupMissing_groups_by_account_and_member_and_marks_those_absent_from_the_export()
+    {
+        var cash = TestTransactions.Create(1m);
+        var card = TestTransactions.Create(2m, account: "信用卡");
+        var familyCash = TestTransactions.Create(3m, member: "家人");
+        var cashOlder = TestTransactions.Create(4m);
+
+        var groups = TransactionImporter.GroupMissing([card, cash, familyCash, cashOlder], [TestTransactions.Create()]);
+
+        // 匯出檔裡有的組合在前；帳戶相同但成員不同也算另一組。
+        Assert.Equal(("現金", "自己", true), (groups[0].Account, groups[0].Member, groups[0].InExport));
+        Assert.Equal([1m, 4m], groups[0].Transactions.Select(t => t.Amount));
+        Assert.Equal([("信用卡", "自己", false), ("現金", "家人", false)], groups.Skip(1).Select(g => (g.Account, g.Member, g.InExport)));
+    }
+
+    [Fact]
     public async Task Delete_removes_only_the_given_records()
     {
         using var database = new SqliteTestDatabase();

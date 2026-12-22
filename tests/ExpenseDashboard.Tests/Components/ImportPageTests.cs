@@ -78,6 +78,51 @@ public class ImportPageTests : ComponentTestContext
         }
     }
 
+    [Fact]
+    public void Sync_delete_leaves_accounts_missing_from_the_export_unchecked()
+    {
+        const string CardDinner = "20261002,晚餐,Diet ,300,TWD,自己,信用卡,,,支,2026-10-02 19:00:00,4D5E6F70-8192-43A4-B5C6-D7E8F9011223";
+        var cut = Render<ImportPage>();
+        Upload(cut, Header, Lunch, Dinner, CardDinner, Snack);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".import-summary")));
+        cut.Find(".sync-option input").Change(true);
+
+        // 只匯出現金帳戶，其中現金晚餐已刪除；信用卡的紀錄只是沒匯出。
+        Upload(cut, Header, Lunch, Snack);
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".missing-group").Count));
+        Assert.Equal([true, false], cut.FindAll(".missing-group input").Select(i => i.HasAttribute("checked")));
+        Assert.Contains("信用卡", cut.FindAll(".missing-group")[1].TextContent);
+        Assert.Contains("可能是匯出時有篩選", cut.FindAll(".missing-group")[1].TextContent);
+
+        // 全部取消勾選就不能刪；勾選後筆數跟著變。
+        cut.FindAll(".missing-group input")[0].Change(false);
+        Assert.True(cut.Find(".btn-danger").HasAttribute("disabled"));
+        cut.FindAll(".missing-group input")[1].Change(true);
+        cut.FindAll(".missing-group input")[0].Change(true);
+        Assert.Equal("確定刪除 2 筆", cut.Find(".btn-danger").TextContent);
+        cut.FindAll(".missing-group input")[1].Change(false);
+
+        cut.Find(".btn-danger").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("已刪除 1 筆，保留 1 筆。", cut.Markup));
+        using var db = Database.CreateDbContext();
+        Assert.Equal(["信用卡", "現金", "現金"], db.Transactions.Select(t => t.Account).ToList().Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_export_format_and_unknown_columns_are_shown()
+    {
+        var cut = Render<ImportPage>();
+
+        Upload(cut, Header, Lunch);
+        cut.WaitForAssertion(() => Assert.Contains("新版", cut.Find(".import-format").TextContent));
+        Assert.Empty(cut.FindAll(".unknown-columns"));
+
+        Upload(cut, Header + ",地點", Lunch + ",台北");
+        cut.WaitForAssertion(() => Assert.Contains("地點", cut.Find(".unknown-columns").TextContent));
+    }
+
     private static void Upload(IRenderedComponent<ImportPage> cut, params string[] lines) =>
         cut.FindComponent<InputFile>().UploadFiles(
             InputFileContent.CreateFromText("\uFEFF" + string.Join("\n", lines) + "\n", "export.csv"));

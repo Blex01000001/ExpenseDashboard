@@ -7,7 +7,8 @@
 @inject ILogger<Import> Logger
 @*
     匯入頁：解析 → upsert（列出被更新紀錄的欄位變動）→（勾選「同步刪除」時）預覽匯出檔日期範圍內已不存在的紀錄，
-    使用者按「確定刪除」才刪。規則細節見 TransactionImporter。
+    使用者按「確定刪除」才刪。預覽依「帳戶＋成員」分組勾選；匯出檔裡完全沒出現的組合預設不勾（可能是匯出時有篩選）。
+    規則細節見 TransactionImporter。匯入後顯示偵測到的匯出格式與無法辨識的欄位。
 *@
 
 <PageTitle>匯入 CSV</PageTitle>
@@ -40,6 +41,14 @@
     <p class="import-summary">
         @fileName：新增 @summary.Added 筆、更新 @summary.Updated 筆、未變更 @summary.Unchanged 筆。
     </p>
+    @if (format is not null)
+    {
+        <p class="muted import-format">匯出格式：@FormatName(format.Version)</p>
+        @if (format.UnknownColumns.Count > 0)
+        {
+            <p class="unknown-columns">無法辨識、沒有匯入的欄位：@string.Join("、", format.UnknownColumns)</p>
+        }
+    }
 }
 
 @if (changes.Count > 0)
@@ -77,33 +86,47 @@
     <p class="muted">@syncNotice</p>
 }
 
-@if (missing is { Count: > 0 })
+@if (missing.Count > 0)
 {
     <section class="card delete-preview" aria-label="待刪除紀錄">
-        <h2>以下 @missing.Count 筆在 @rangeText 之間，但匯出檔中已經沒有</h2>
-        <p class="muted">通常是在 App 裡刪掉的紀錄。按「確定刪除」才會從儀表板的資料庫刪除。</p>
-        <table class="rule-table">
-            <thead>
-                <tr><th>日期</th><th>類別</th><th>金額</th><th>備註</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var t in missing.Take(PreviewLimit))
-                {
-                    <tr>
-                        <td>@Display.Date(t.Date)</td>
-                        <td>@t.Category</td>
-                        <td class="num" data-label="金額">@Display.Exact(t.Amount) @t.Currency</td>
-                        <td>@t.Note</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        @if (missing.Count > PreviewLimit)
+        <h2>以下 @MissingCount 筆在 @rangeText 之間，但匯出檔中已經沒有</h2>
+        <p class="muted">通常是在 App 裡刪掉的紀錄。按「確定刪除」才會從儀表板的資料庫刪除勾選的紀錄。</p>
+        @foreach (var group in missing)
         {
-            <p class="muted table-note">…還有 @(missing.Count - PreviewLimit) 筆。</p>
+            <div class="missing-group">
+                <label class="missing-group-title">
+                    <input type="checkbox" checked="@selected.Contains(group)" disabled="@isImporting"
+                           @onchange="e => ToggleGroup(group, e.Value is true)" />
+                    <span>帳戶「@NameOrEmpty(group.Account)」・成員「@NameOrEmpty(group.Member)」（@group.Transactions.Count 筆）</span>
+                </label>
+                @if (!group.InExport)
+                {
+                    <p class="muted missing-group-note">匯出檔裡完全沒有這個帳戶與成員的紀錄，可能是匯出時有篩選，所以預設不刪除。確定都已在 App 刪除時再勾選。</p>
+                }
+                <table class="rule-table">
+                    <thead>
+                        <tr><th>日期</th><th>類別</th><th>金額</th><th>備註</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in group.Transactions.Take(PreviewLimit))
+                        {
+                            <tr>
+                                <td>@Display.Date(t.Date)</td>
+                                <td>@t.Category</td>
+                                <td class="num" data-label="金額">@Display.Exact(t.Amount) @t.Currency</td>
+                                <td>@t.Note</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (group.Transactions.Count > PreviewLimit)
+                {
+                    <p class="muted table-note">…還有 @(group.Transactions.Count - PreviewLimit) 筆。</p>
+                }
+            </div>
         }
         <div class="form-actions">
-            <button type="button" class="btn-danger" @onclick="ConfirmDeleteAsync" disabled="@isImporting">確定刪除 @missing.Count 筆</button>
+            <button type="button" class="btn-danger" @onclick="ConfirmDeleteAsync" disabled="@(isImporting || SelectedCount == 0)">確定刪除 @SelectedCount 筆</button>
             <button type="button" @onclick="CancelDelete" disabled="@isImporting">不要刪除</button>
         </div>
     </section>
@@ -124,7 +147,7 @@
 
 @code {
     private const long MaxFileSize = 20 * 1024 * 1024;
-    private const int PreviewLimit = 100;
+    private const int PreviewLimit = 100;   // 每組最多列出的筆數
 
     private bool isImporting;
     private string? fileName;
@@ -135,9 +158,14 @@
     private IReadOnlyList<ImportChange> changes = [];
     private IReadOnlyList<CsvImportError> errors = [];
     private bool syncDeletes;
-    private IReadOnlyList<Transaction>? missing;
+    private CsvFormat? format;
+    private IReadOnlyList<MissingGroup> missing = [];
+    private readonly HashSet<MissingGroup> selected = new(ReferenceEqualityComparer.Instance);
     private string? rangeText;
     private string? syncNotice;
+
+    private int MissingCount => missing.Sum(g => g.Transactions.Count);
+    private int SelectedCount => selected.Sum(g => g.Transactions.Count);
 
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
@@ -147,7 +175,8 @@
         summary = null;
         changes = [];
         errors = [];
-        missing = null;
+        format = null;
+        ClearMissing();
         syncNotice = null;
 
         try
@@ -169,6 +198,7 @@
             using var reader = new StreamReader(buffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             var result = DailyExpenseCsvParser.Parse(reader);
             errors = result.Errors;
+            format = result.Format;
 
             if (result.Transactions.Count > 0)
             {
@@ -208,7 +238,8 @@
         var from = result.Transactions.Min(t => t.Date);
         var to = result.Transactions.Max(t => t.Date);
         rangeText = $"{from:yyyy/MM/dd}–{to:yyyy/MM/dd}";
-        missing = await Importer.FindMissingAsync(result.Transactions);
+        missing = TransactionImporter.GroupMissing(await Importer.FindMissingAsync(result.Transactions), result.Transactions);
+        selected.UnionWith(missing.Where(g => g.InExport));
         if (missing.Count == 0)
         {
             syncNotice = $"{rangeText} 之間沒有需要刪除的紀錄。";
@@ -217,7 +248,7 @@
 
     private async Task ConfirmDeleteAsync()
     {
-        if (missing is null)
+        if (SelectedCount == 0)
         {
             return;
         }
@@ -225,9 +256,10 @@
         isImporting = true;
         try
         {
-            var deleted = await Importer.DeleteAsync(missing.Select(t => t.Id).ToList());
-            syncNotice = $"已刪除 {deleted} 筆。";
-            missing = null;
+            var deleted = await Importer.DeleteAsync(selected.SelectMany(g => g.Transactions).Select(t => t.Id).ToList());
+            var kept = MissingCount - SelectedCount;
+            syncNotice = $"已刪除 {deleted} 筆{(kept > 0 ? $"，保留 {kept} 筆" : string.Empty)}。";
+            ClearMissing();
         }
         catch (Exception ex)
         {
@@ -242,7 +274,34 @@
 
     private void CancelDelete()
     {
-        syncNotice = $"沒有刪除任何紀錄（{missing?.Count ?? 0} 筆保留）。";
-        missing = null;
+        syncNotice = $"沒有刪除任何紀錄（{MissingCount} 筆保留）。";
+        ClearMissing();
     }
+
+    private void ClearMissing()
+    {
+        missing = [];
+        selected.Clear();
+    }
+
+    private void ToggleGroup(MissingGroup group, bool isSelected)
+    {
+        if (isSelected)
+        {
+            selected.Add(group);
+        }
+        else
+        {
+            selected.Remove(group);
+        }
+    }
+
+    private static string NameOrEmpty(string name) => name.Length > 0 ? name : "（空）";
+
+    private static string FormatName(CsvExportVersion version) => version switch
+    {
+        CsvExportVersion.Original => "舊版（「貨幣」欄，沒有標籤）",
+        CsvExportVersion.WithTags => "新版（「幣別」與「標籤」欄）",
+        _ => "和已知的新舊版本都不同，App 可能改了格式，請核對匯入結果",
+    };
 }
