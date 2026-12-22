@@ -210,6 +210,23 @@ async function main() {
       await expectFiltered('點類別', () => page.locator('.breakdown[open] .link-button').first().click());
     }
 
+    // 匯出 CSV：點連結要真的下載（不被 Blazor 當成頁面導覽），有 BOM，合計等於畫面上的年度花費。
+    await page.goto(baseUrl);
+    await page.waitForSelector('.export-link');
+    await page.waitForTimeout(1500);
+    const yearTotal = (await page.locator('.hero-value').textContent()).replace(/[^\d]/g, '');
+    try {
+      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('.export-link')]);
+      const summary = fs.readFileSync(await download.path(), 'utf8');
+      const exported = Math.round(Number(summary.trim().split(/[\r\n,]+/).at(-1)));
+      if (!summary.startsWith('\uFEFF')) problems.push('匯出的 CSV 沒有 BOM，Excel 會顯示亂碼');
+      if (String(exported) !== yearTotal) problems.push(`匯出的合計 ${exported} 和畫面上的 ${yearTotal} 不同`);
+      console.log(`✓ 匯出 ${download.suggestedFilename()}：合計 ${exported}`);
+      fs.writeFileSync(path.join(outDir, download.suggestedFilename()), summary);
+    } catch (e) {
+      problems.push(`點「匯出 CSV」沒有下載檔案：${e.message}`);
+    }
+
     // 交易明細：自訂期間（日期欄位最多的狀態）＋類別＋關鍵字，筆數要變少，手機不可水平捲動。
     await page.goto(`${baseUrl}/transactions`);
     await page.waitForSelector('.all-transactions');

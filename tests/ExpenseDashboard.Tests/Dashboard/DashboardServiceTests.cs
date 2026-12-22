@@ -25,6 +25,27 @@ public class DashboardServiceTests
     }
 
     [Fact]
+    public async Task Summary_csv_covers_one_year_and_currency_with_grouped_categories()
+    {
+        using var database = await SeedAsync(
+            New(new DateOnly(2024, 12, 31), 999m),
+            New(new DateOnly(2025, 1, 1), 10m),
+            New(new DateOnly(2025, 12, 31), 5m, currency: "JPY"),
+            TestTransactions.Create(7m, new DateOnly(2025, 1, 2), "跑步", null));
+        await using (var db = database.CreateDbContext())
+        {
+            db.CategoryMappings.Add(new CategoryMapping { Category = "跑步", MajorCategory = "運動" });
+            await db.SaveChangesAsync();
+        }
+        var service = CreateService(database);
+
+        var csv = await service.LoadSummaryCsvAsync(new DashboardFilter(2025, "TWD"));
+
+        Assert.Contains("運動,7,7\r\n合計,17,17\r\n", csv);
+        Assert.Null(await service.LoadSummaryCsvAsync(new DashboardFilter(2023, "TWD")));
+    }
+
+    [Fact]
     public async Task LoadMonth_uses_previous_month_and_last_year_and_reports_neighbouring_months()
     {
         using var database = await SeedAsync(
