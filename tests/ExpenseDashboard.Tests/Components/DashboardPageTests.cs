@@ -19,6 +19,7 @@ public class DashboardPageTests : ComponentTestContext
     public async Task Home_shows_year_card_with_year_over_year_and_month_cards_newest_first()
     {
         await SeedAsync(
+            Expense(new DateOnly(2024, 12, 31), 1m),
             Expense(new DateOnly(2025, 3, 10), 100m),
             Expense(new DateOnly(2026, 2, 1), 300m),
             Expense(new DateOnly(2026, 10, 1), 200m));
@@ -35,6 +36,31 @@ public class DashboardPageTests : ComponentTestContext
             ["2026/10", "2026/09", "2026/08", "2026/07", "2026/06", "2026/05", "2026/04", "2026/03", "2026/02"],
             cut.FindAll(".month-card .card-label").Select(e => e.TextContent.Replace("進行中", "").Trim()));
         Assert.Single(cut.FindAll(".month-card .badge"));
+    }
+
+    [Fact]
+    public async Task Year_over_year_shows_the_period_when_recording_began_last_year()
+    {
+        await SeedAsync(
+            Expense(new DateOnly(2025, 3, 10), 100m),
+            Expense(new DateOnly(2026, 2, 1), 300m),
+            Expense(new DateOnly(2026, 10, 1), 200m));
+
+        var cut = Render<Home>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".year-card")));
+        Assert.Equal("▲ 100%", cut.Find(".year-card .change-up").TextContent.Trim());
+        Assert.Equal("（從開始記帳日起算 3/10–10/15：今年 200 TWD、2025 年 100 TWD）", cut.Find(".comparison-note").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task Year_over_year_explains_when_last_year_has_nothing_to_compare()
+    {
+        await SeedAsync(Expense(new DateOnly(2026, 2, 1), 300m));
+
+        var cut = Render<Home>();
+
+        cut.WaitForAssertion(() => Assert.Contains("2025 年同期還沒開始記帳", cut.Find(".comparison-note").TextContent));
     }
 
     [Fact]

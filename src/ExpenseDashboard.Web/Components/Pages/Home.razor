@@ -46,7 +46,7 @@ else if (data is not null)
                     <dd>
                         <ChangeBadge Ratio="data.YearComparison.Ratio" />
                         <span class="muted comparison-note">
-                            （@(data.Year.Year - 1) 年 1/1–@data.YearComparison.PeriodEnd.Month/@data.YearComparison.PeriodEnd.Day：@FormatAmount(data.YearComparison.PreviousTotal)）
+                            @ComparisonNote(data.YearComparison)
                         </span>
                     </dd>
                 </div>
@@ -131,6 +131,21 @@ else if (data is not null)
     {
         var now = Clock.GetLocalNow();
         return month.Year == now.Year && month.Month == now.Month;
+    }
+
+    private string ComparisonNote(YearComparison comparison)
+    {
+        var previousYear = comparison.PeriodEnd.Year - 1;
+        if (!comparison.HasPeriod)
+        {
+            return $"（{previousYear} 年同期還沒開始記帳）";
+        }
+
+        var period = $"{comparison.PeriodStart.Month}/{comparison.PeriodStart.Day}–{comparison.PeriodEnd.Month}/{comparison.PeriodEnd.Day}";
+        // 不是從 1/1 起算時，今年這段的金額和年度總額不同，要一起列出來才看得懂比例。
+        return comparison.StartsLate
+            ? $"（從開始記帳日起算 {period}：今年 {FormatAmount(comparison.CurrentTotal)}、{previousYear} 年 {FormatAmount(comparison.PreviousTotal)}）"
+            : $"（{previousYear} 年 {period}：{FormatAmount(comparison.PreviousTotal)}）";
     }
 
     private string FormatAmount(decimal amount) => Display.Amount(amount, currency);
