@@ -127,6 +127,38 @@ h2 {
         color: var(--text-secondary);
     }
 
+/* 看起來像文字的按鈕：點了會篩選「全部支出」。 */
+.link-button {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    text-decoration: underline dotted var(--text-muted);
+    text-underline-offset: 0.25em;
+    overflow-wrap: anywhere;
+}
+
+    .link-button:hover {
+        color: var(--text-primary);
+        text-decoration-style: solid;
+    }
+
+.breakdown-all {
+    margin: 0 0 0.75rem 1.5rem;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
+.daily-chart ::deep .apexcharts-canvas {
+    cursor: pointer;
+}
+
+.chart-hint {
+    margin: 0;
+    font-size: 0.75rem;
+}
+
 .list-header {
     display: flex;
     flex-wrap: wrap;
@@ -147,7 +179,7 @@ h2 {
     margin-bottom: 0.5rem;
 }
 
-    .list-controls > select {
+    .list-controls > select, .list-controls > input {
         min-width: 0;
         max-width: 100%;
     }
