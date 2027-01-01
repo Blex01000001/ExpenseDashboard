@@ -41,20 +41,39 @@
 
 ## 開始使用
 
-需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。
+需要 Windows 與 [ASP.NET Core Runtime 10（x64）](https://dotnet.microsoft.com/download/dotnet/10.0)；裝過 .NET 10 SDK 就已包含。
 
-1. 下載這個專案後，在專案資料夾執行：
+1. 下載 [`ExpenseDashboard.bat`](https://github.com/Blex01000001/ExpenseDashboard/releases/latest/download/ExpenseDashboard.bat)，放在桌面或任何地方。Windows 第一次執行時可能會跳出安全性警告。
+2. 雙擊它。程式會自動下載、啟動，並在瀏覽器開啟 `http://localhost:5290`。
+3. 第一次會問要不要沿用原本的資料：把專案資料夾或舊的 `expenses.db` 拖進視窗按 Enter（會複製一份，原檔不動；要先停止正在執行的網站），或直接按 Enter 從空白開始。
+4. 在「天天記帳」App 匯出 CSV，傳到電腦後，到左上角「**匯入 CSV**」選擇檔案。
+5. 回到「**儀表板**」就能看到圖表。之後每次在 App 匯出新的檔案再匯入即可，舊資料會自動合併。
 
-   ```bash
-   dotnet run --project src/ExpenseDashboard.Web
-   ```
+使用時讓 bat 的視窗開著，關掉視窗網站就停止。
 
-   或用 **Visual Studio 2026** 開啟 `ExpenseDashboard.slnx`，選 `https` 啟動設定後按 F5（Visual Studio 2022 不支援 .NET 10）。
-2. 瀏覽器打開終端機顯示的網址（例如 `http://localhost:5286`）。
-3. 在「天天記帳」App 匯出 CSV，傳到電腦後，到左上角「**匯入 CSV**」選擇檔案。
-4. 回到「**儀表板**」就能看到圖表。之後每次在 App 匯出新的檔案再匯入即可，舊資料會自動合併。
+### 自動更新
 
-資料庫檔案在 `src/ExpenseDashboard.Web/App_Data/expenses.db`，複製這個檔案就是完整備份；刪掉它就會重新開始。
+每次啟動時會檢查 GitHub 上的新版，有的話先下載並備份資料庫再啟動。沒有網路就用現有版本；新版無法啟動時，會還原資料並改用上一版。
+
+### 資料位置
+
+都在 `%LOCALAPPDATA%\ExpenseDashboard`（貼到檔案總管的網址列即可開啟）：
+
+| 資料夾 | 內容 |
+|---|---|
+| `data` | 資料庫。關閉網站後複製整個資料夾就是完整備份；刪掉它，下次啟動會重新詢問要沿用哪份資料 |
+| `backup` | 每次更新前的自動備份，保留最近 5 份 |
+| `app` | 程式，保留目前與上一版 |
+
+### 從原始碼執行（開發用）
+
+需要 .NET 10 SDK：
+
+```bash
+dotnet run --project src/ExpenseDashboard.Web
+```
+
+或用 **Visual Studio 2026** 開啟 `ExpenseDashboard.slnx`，選 `https` 啟動設定後按 F5（Visual Studio 2022 不支援 .NET 10）。這樣執行時用的是另一個資料庫：`src/ExpenseDashboard.Web/App_Data/expenses.db`，與 bat 版不互通。
 
 ## 技術
 
