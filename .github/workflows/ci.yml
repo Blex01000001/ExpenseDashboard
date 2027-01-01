@@ -1,9 +1,13 @@
-# 每次 push 與 PR 都跑全部測試（單元、SQLite、bUnit）。
+# 每次 push 與 PR 都跑全部測試（單元、SQLite、bUnit）與 Windows 上的 bat 啟動測試。
+# push 到 main 且全部通過時，把測過的那份檔案發佈成 GitHub Release，bat 會從那裡更新。
 name: CI
 
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -18,3 +22,54 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test ExpenseDashboard.slnx --configuration Release
+
+  launcher:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-dotnet@v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - id: package
+        shell: pwsh
+        run: |
+          $version = "v$(Get-Date -Format 'yyyy.MM.dd').${{ github.run_number }}"
+          ./scripts/package-release.ps1 -Version $version -OutDir artifacts/release
+          "version=$version" >> $env:GITHUB_OUTPUT
+      # 用使用者電腦上的 Windows PowerShell 5.1 測，不是 pwsh。
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-launcher.ps1 -Package artifacts\release
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: release
+          path: artifacts/release
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, launcher]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+    steps:
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: release
+          path: release
+      # gh 先建草稿、傳完檔案才公開，所以 latest 不會指到缺檔案的版本。
+      - run: >
+          gh release create "$VERSION" release/*
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "$VERSION" --generate-notes --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.launcher.outputs.version }}
