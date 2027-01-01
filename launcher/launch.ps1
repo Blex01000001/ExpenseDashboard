@@ -35,6 +35,10 @@ function Get-VersionDir([string]$Version) { Join-Path $AppDir $Version }
 
 # 'ours'：記帳儀表板正在執行；'other'：連接埠被別的程式占用；'none'：沒有人在聽。
 function Get-SiteState {
+    # 先查有沒有人在聽：Windows 連到沒人聽的埠要好幾秒才會被拒絕，看起來和逾時一樣。
+    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    if (-not ($listeners | Where-Object { $_.Port -eq [int]$Port })) { return 'none' }
+
     $request = [Net.WebRequest]::Create("$Url/ping")
     $request.Proxy = $null
     $request.Timeout = 3000
@@ -48,10 +52,7 @@ function Get-SiteState {
         if ($text -eq 'ExpenseDashboard') { return 'ours' }
         return 'other'
     }
-    catch [Net.WebException] {
-        if ($_.Exception.Status -eq [Net.WebExceptionStatus]::ConnectFailure) { return 'none' }
-        return 'other'
-    }
+    catch { return 'other' }
 }
 
 function Open-Site {
