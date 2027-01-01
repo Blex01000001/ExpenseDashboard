@@ -135,6 +135,8 @@ function Resolve-OldDatabase([string]$Answer) {
     }
     if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { throw '找不到資料庫檔案。' }
 
+    $path = (Resolve-Path -LiteralPath $path).ProviderPath
+
     # 獨占開啟：網站還在用這個檔案時會失敗，避免複製到一半的資料。
     try { $stream = [IO.File]::Open($path, 'Open', 'Read', 'None') }
     catch { throw '檔案正在使用中。請先停止 Visual Studio 裡執行的網站再試。' }

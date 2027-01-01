@@ -33,7 +33,7 @@ function Test-Up {
 }
 function Start-Bat([string]$Answer = '') {
     $script:runs++
-    $in = "$work\in.txt"; [IO.File]::WriteAllText($in, "$Answer`r`n", [Console]::InputEncoding)
+    $in = "$work\in$($script:runs).txt"; [IO.File]::WriteAllText($in, "$Answer`r`n", [Console]::InputEncoding)
     Start-Process cmd.exe -ArgumentList '/c', 'ExpenseDashboard.bat' -WorkingDirectory $work -PassThru -NoNewWindow `
         -RedirectStandardInput $in -RedirectStandardOutput "$work\run$($script:runs).log"
 }
@@ -86,7 +86,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the old database.' }
     $oldHash = (Get-FileHash -LiteralPath $old).Hash
     $root = "$work\second"; $env:EXPENSE_DASHBOARD_HOME = $root
-    Start-Dashboard "`"$project`""
+    # Relative to the bat: redirected input cannot carry the non-ASCII part of $work.
+    Start-Dashboard '"C#\ExpenseDashboard"'
     Assert ((Get-Marker "$root\data\expenses.db") -eq '42') 'old data was copied'
     Assert ((Get-FileHash -LiteralPath $old).Hash -eq $oldHash) 'the original file is untouched'
     Stop-Dashboard
