@@ -88,6 +88,7 @@ try {
     $root = "$work\second"; $env:EXPENSE_DASHBOARD_HOME = $root
     # Relative to the bat: redirected input cannot carry the non-ASCII part of $work.
     Start-Dashboard '"C#\ExpenseDashboard"'
+    Assert ((Get-Current $root) -eq 'v1.1') 'v1.1 is installed'
     Assert ((Get-Marker "$root\data\expenses.db") -eq '42') 'old data was copied'
     Assert ((Get-FileHash -LiteralPath $old).Hash -eq $oldHash) 'the original file is untouched'
     Stop-Dashboard
@@ -126,9 +127,10 @@ try {
 
     Write-Host 'Offline'
     Stop-Process -Id $server.Id
+    $backups = @(Get-ChildItem "$root\backup").Count
     Start-Dashboard
     Assert ((Get-Current $root) -eq 'v1.2') 'v1.2 starts without a network'
-    Assert (@(Get-ChildItem "$root\backup").Count -eq 2) 'no backup is made without an update'
+    Assert (@(Get-ChildItem "$root\backup").Count -eq $backups) 'no backup is made without an update'
     Stop-Dashboard
     Write-Host 'All launcher checks passed.'
 }
