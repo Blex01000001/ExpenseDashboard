@@ -34,7 +34,9 @@
 | `src/ExpenseDashboard.Web/wwwroot/favicon.svg`（+`favicon.png`、`apple-touch-icon.png`） | 頁籤圖示，在 `Components/App.razor` 引用 | 改 SVG 後用 Playwright 重新轉出 32／180 px PNG |
 | `scripts/check-ui.cjs`、`scripts/demo-data.py` | 截圖檢查（含頁籤圖示可載入、月卡片甜甜圈提示與點擊、每月儀表板點選篩選）、虛構資料產生器 | 新頁面加進 `pages` |
 | `.claude/hooks/session-start.sh`、`.claude/settings.json` | 雲端開機裝 .NET 10 SDK＋restore；常用指令免詢問白名單 | 新常用指令加白名單 |
-| `.github/workflows/ci.yml` | 每次 push／PR 跑 `dotnet test`（Release） | — |
+| `launcher/ExpenseDashboard.bat`、`launcher/launch.ps1` | 使用者平常的啟動方式：更新、備份、啟動、退回舊版（安裝資料夾結構見檔頭註解） | 啟動／更新規則 |
+| `scripts/package-release.ps1`、`scripts/test-launcher.ps1` | 打包 Release；在 Windows 上實際跑 bat 的端對端測試（雲端容器不能跑，靠 CI） | 改 `launcher/` 就要補情境 |
+| `.github/workflows/ci.yml` | 每次 push／PR 跑 `dotnet test`（Release）與 bat 測試；`main` 全過後發佈 GitHub Release | — |
 
 （`Components/` = `src/ExpenseDashboard.Web/Components/`）
 
@@ -86,6 +88,9 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 - **同步刪除**：預設關閉；只看匯出檔日期範圍內；先預覽、確認才刪、只刪預覽中勾選的 Id；依「帳戶＋成員」分組，匯出檔裡完全沒出現的組合預設不勾（可能是匯出時有篩選）；檔案有解析錯誤就不檢查（未知 UUID 會被誤判為已刪除）。
 - **英數關鍵字只比對整個字**（`BA` 不中「linebank」），`*` 放寬一側：使用者遇過誤抓。
 - **「較去年同期」兩年都從開始記帳日起算**（所有資料最早一筆，不分貨幣；早於去年 1/1 就從 1/1）：使用者指定，避免去年年中才開始記帳時比例偏高。
+- **bat 下載 GitHub Release，不在本機 `git pull`＋編譯**：使用者指定；不受開發中的分支或修改影響。**合併到 `main` 就會發佈給使用者**。
+- **bat 幾乎不改、不會自我更新**；邏輯都在 `launch.ps1`，新版確認能啟動後才替換。`/ping` 的回應內容與 `launch.ps1` 綁在一起。
+- **bat 版用 5290 埠與獨立的資料庫**，可和 Visual Studio 版（5286／7177、`App_Data`）同時執行。
 - **每月預算：每個月同一個金額、不結轉**，過去的月份也用同一個金額；大類別名稱以套用歸組後的為準。
 
 ## 設計規範
@@ -107,6 +112,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 | 項目 | 位置 | 失敗時 |
 |---|---|---|
 | 交易、關鍵字規則、類別歸組、每月預算 | `src/ExpenseDashboard.Web/App_Data/expenses.db`（`ConnectionStrings:Expenses`），`.gitignore` 排除 | 啟動自動 migrate |
+| 同上，bat 版 | `%LOCALAPPDATA%\ExpenseDashboard\data\expenses.db` | 更新前備份到 `backup\`；新版啟動失敗就還原 |
 | 折線項目選擇 | 瀏覽器 `localStorage` `expense-dashboard.trend-items` | 讀寫失敗 → 預設項目 |
 
 - **不要把真實匯出檔 commit 進 repo**；測試資料一律虛構。
@@ -116,6 +122,7 @@ dotnet build                     # 只改 .razor/.css 時快速確認，約 3 �
 - 需要 .NET 10 SDK。使用者用 **Visual Studio 2026**（VS 2022 不支援 .NET 10）；要開 `ExpenseDashboard.slnx`（不是資料夾檢視），用 `https`／`http` 啟動設定檔。直接執行 `bin/` 的 exe 會是 Production、靜態資源載不到、畫面沒有互動。
 - 使用者本機路徑含 `#`（`E:\Code\C#\...`）。
 - 雲端容器：`dotnet` 用 apt 的 `dotnet-sdk-10.0` 安裝（`dot.net` 下載被擋，SessionStart hook 會自動裝），NuGet 可連。
+- `*.ps1` 要能在 Windows PowerShell 5.1 執行：含中文的必須存成 UTF-8 with BOM；`.bat` 只用 ASCII。換行由 `.gitattributes` 轉成 CRLF。
 - 停測試伺服器用 `fuser -k 5199/tcp`；**`pkill -f`／`pgrep -f` 會連自己的 shell 一起砍**。
 - CSS 註解裡不能出現 `*/`（例如路徑 `Components/**/`），會提早結束註解、整份樣式失效。
 - Playwright 對同一個檔案重複 `setInputFiles` 不會觸發 change，重複匯入要開新頁面。

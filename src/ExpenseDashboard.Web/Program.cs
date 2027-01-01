@@ -53,6 +53,8 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+// launcher/launch.ps1 用來確認網站已啟動，且聽這個連接埠的是本程式；改內容要兩邊一起改。
+app.MapGet("/ping", () => "ExpenseDashboard");
 app.MapGet(SummaryExport.Path, SummaryExport.GetAsync);
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

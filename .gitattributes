@@ -1,0 +1,3 @@
+# Windows 的 cmd 需要 CRLF；launch.ps1 另外需要 UTF-8 BOM（Windows PowerShell 5.1 才讀得懂中文）。
+*.bat text eol=crlf
+*.ps1 text eol=crlf
